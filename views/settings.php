@@ -114,7 +114,7 @@
 <script type="text/javascript">
 
     (function ($) {
-        $(document).ready(function () {
+        $(function () {
             // Handle tab click event
             $('div.payment-methods .nav-tab').on('click', function (e) {
                 // Only prevent default if not a fake tab
