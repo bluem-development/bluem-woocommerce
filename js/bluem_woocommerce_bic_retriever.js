@@ -5,15 +5,8 @@ Bluem 2021
 
 jQuery(function() {
     jQuery('body')
-        .on('updated_checkout', function() {
-            updateBICs();
-
-            jQuery('input[name="payment_method"]').change(function() {
-                console.log("payment method changed");
-                updateBICs();
-
-            });
-        });
+        .on('updated_checkout', updateBICs)
+        .on('change', 'input[name="payment_method"]', updateBICs);
 });
 
 function updateBICs() {

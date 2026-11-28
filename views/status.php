@@ -229,7 +229,7 @@ function bluem_display_woocommerce_logs(): string
 
 <script type="text/javascript">
     (function($) {
-        $(document).ready(function() {
+        $(function() {
             // Handle tab click event
             $('div.payment-methods .nav-tab').on('click', function(e) {
                 e.preventDefault();
