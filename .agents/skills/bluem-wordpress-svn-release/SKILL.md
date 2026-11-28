@@ -214,3 +214,27 @@ Finish with version, source SHA, included PRs, test results, package hash record
 GitHub release URL, SVN tag URL/revision, WordPress indexing status, and any
 remaining blocker. Do not claim successful publication from a local build,
 queued check, or successful upload alone.
+
+### Sentry release tracking
+
+The plugin sets the SDK release to `bluem@<plugin version>` in
+`src/Observability/BluemSentry.php`. The Sentry organization is `bluem` and the
+project is `bluem-woocommerce`. With the project's `enableAutoReleaseCreation`
+setting enabled, the first ingested event carrying that release creates its
+record, including an event grouped into an existing issue. A published version
+can therefore be absent from the release picker until an installation reports
+an event. Routine publication can finish at that point.
+
+When immediate release attribution is requested, look up the exact SDK release
+and verify its project. If it is missing and registration is authorized, use
+the organization's release API with the exact version, project slug, and the
+published GitHub release URL and timestamp. Read the record back before using
+it. On a timeout or duplicate response, check for the existing record before
+retrying. Report permission failures as pending Sentry work. Keep the token in
+local secret storage. [Sentry release API](https://docs.sentry.io/api/releases/create-a-new-release-for-an-organization/)
+
+For requested issue resolutions, verify the fix commit is in the published tag,
+select that exact Sentry release and read back the resolution. If release access
+is unavailable, record the fixed version in an authorized triage comment and
+leave the resolution pending. Follow the [Bluem Sentry triage skill](../bluem-sentry-triage/SKILL.md)
+for issue attribution and handling of private event data.
