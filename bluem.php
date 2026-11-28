@@ -489,7 +489,7 @@ function bluem_register_menu() {
             plugins_url( 'bluem/assets/bluem/icon.png' ) //'dashicons-money'
     );
 
-    add_submenu_page(
+    $activation_page = add_submenu_page(
             'bluem-admin',
             esc_html__( 'Activation', 'bluem' ),
             esc_html__( 'Activation', 'bluem' ),
@@ -497,6 +497,9 @@ function bluem_register_menu() {
             'bluem-activate',
             'bluem_plugin_activation'
     );
+    if ( $activation_page ) {
+        add_action( 'load-' . $activation_page, 'bluem_handle_activation_form' );
+    }
 
     add_submenu_page(
             'bluem-admin',
@@ -600,6 +603,18 @@ function bluem_plugin_activation() {
     $bluem_registration        = get_option( 'bluem_woocommerce_registration' );
     $bluem_plugin_registration = get_option( 'bluem_plugin_registration' );
 
+    // A successful submission has already redirected before the admin header.
+    $is_valid = ( $_SERVER['REQUEST_METHOD'] ?? '' ) !== 'POST';
+    include_once 'views/activate.php';
+}
+
+function bluem_handle_activation_form(): void {
+    if ( ( $_SERVER['REQUEST_METHOD'] ?? '' ) !== 'POST' ) {
+        return;
+    }
+
+    check_admin_referer( 'bluem_activate' );
+
     $required_fields = [
             'company_name',
             'company_telephone',
@@ -609,98 +624,92 @@ function bluem_plugin_activation() {
             'tech_email'
     ];
 
-    if ( ! empty( $_SERVER['REQUEST_METHOD'] ) && $_SERVER['REQUEST_METHOD'] === 'POST' ) {
-        // Validate input
-        $is_valid = true;
-
-        foreach ( $required_fields as $required_field ) {
-            if ( empty( $_POST[ $required_field ] ) || empty( sanitize_text_field( wp_unslash( $_POST[ $required_field ] ) ) ) ) {
-                $is_valid = false;
-            }
-        }
-
-        if ( $is_valid ) {
-            if ( ! empty( $_POST['acc_senderid'] ) ) {
-                $acc_senderid = sanitize_text_field( wp_unslash( $_POST['acc_senderid'] ) );
-            } else {
-                $acc_senderid = '';
-            }
-            if ( ! empty( $_POST['acc_testtoken'] ) ) {
-                $acc_testtoken = sanitize_text_field( wp_unslash( $_POST['acc_testtoken'] ) );
-            } else {
-                $acc_testtoken = '';
-            }
-            if ( ! empty( $_POST['acc_prodtoken'] ) ) {
-                $acc_prodtoken = sanitize_text_field( wp_unslash( $_POST['acc_prodtoken'] ) );
-            } else {
-                $acc_prodtoken = '';
-            }
-
-            if ( ! empty( $_POST['company_name'] ) ) {
-                $company_name = sanitize_text_field( wp_unslash( $_POST['company_name'] ) );
-            } else {
-                $company_name = '';
-            }
-            if ( ! empty( $_POST['company_telephone'] ) ) {
-                $company_telephone = sanitize_text_field( wp_unslash( $_POST['company_telephone'] ) );
-            } else {
-                $company_telephone = '';
-            }
-            if ( ! empty( $_POST['company_email'] ) ) {
-                $company_email = sanitize_text_field( wp_unslash( $_POST['company_email'] ) );
-            } else {
-                $company_email = '';
-            }
-
-            if ( ! empty( $_POST['tech_name'] ) ) {
-                $tech_name = sanitize_text_field( wp_unslash( $_POST['tech_name'] ) );
-            } else {
-                $tech_name = '';
-            }
-            if ( ! empty( $_POST['tech_telephone'] ) ) {
-                $tech_telephone = sanitize_text_field( wp_unslash( $_POST['tech_telephone'] ) );
-            } else {
-                $tech_telephone = '';
-            }
-            if ( ! empty( $_POST['tech_email'] ) ) {
-                $tech_email = sanitize_text_field( wp_unslash( $_POST['tech_email'] ) );
-            } else {
-                $tech_email = '';
-            }
-
-            $bluem_options['senderID']               = $acc_senderid;
-            $bluem_options['test_accessToken']       = $acc_testtoken;
-            $bluem_options['production_accessToken'] = $acc_prodtoken;
-
-            $bluem_registration['company']['name']      = $company_name;
-            $bluem_registration['company']['telephone'] = $company_telephone;
-            $bluem_registration['company']['email']     = $company_email;
-
-            $bluem_registration['tech_contact']['name']      = $tech_name;
-            $bluem_registration['tech_contact']['telephone'] = $tech_telephone;
-            $bluem_registration['tech_contact']['email']     = $tech_email;
-
-            // Sent registration notify email
-            ( new BluemActivationNotifier() )->reportActivatedPlugin();
-
-
-            // Update Bluem options
-            update_option( 'bluem_woocommerce_options', $bluem_options );
-
-            // Update Bluem registration
-            update_option( 'bluem_woocommerce_registration', $bluem_registration );
-
-            // Set plugin registration as done
-            update_option( 'bluem_plugin_registration', true );
-
-            wp_redirect(
-                    esc_url( admin_url( "admin.php?page=bluem-activate" ) )
-            );
+    foreach ( $required_fields as $required_field ) {
+        if ( empty( $_POST[ $required_field ] ) || empty( sanitize_text_field( wp_unslash( $_POST[ $required_field ] ) ) ) ) {
+            return;
         }
     }
 
-    include_once 'views/activate.php';
+    $bluem_options = get_option( 'bluem_woocommerce_options' );
+    $bluem_registration = get_option( 'bluem_woocommerce_registration' );
+
+    if ( ! empty( $_POST['acc_senderid'] ) ) {
+        $acc_senderid = sanitize_text_field( wp_unslash( $_POST['acc_senderid'] ) );
+    } else {
+        $acc_senderid = '';
+    }
+    if ( ! empty( $_POST['acc_testtoken'] ) ) {
+        $acc_testtoken = sanitize_text_field( wp_unslash( $_POST['acc_testtoken'] ) );
+    } else {
+        $acc_testtoken = '';
+    }
+    if ( ! empty( $_POST['acc_prodtoken'] ) ) {
+        $acc_prodtoken = sanitize_text_field( wp_unslash( $_POST['acc_prodtoken'] ) );
+    } else {
+        $acc_prodtoken = '';
+    }
+
+    if ( ! empty( $_POST['company_name'] ) ) {
+        $company_name = sanitize_text_field( wp_unslash( $_POST['company_name'] ) );
+    } else {
+        $company_name = '';
+    }
+    if ( ! empty( $_POST['company_telephone'] ) ) {
+        $company_telephone = sanitize_text_field( wp_unslash( $_POST['company_telephone'] ) );
+    } else {
+        $company_telephone = '';
+    }
+    if ( ! empty( $_POST['company_email'] ) ) {
+        $company_email = sanitize_text_field( wp_unslash( $_POST['company_email'] ) );
+    } else {
+        $company_email = '';
+    }
+
+    if ( ! empty( $_POST['tech_name'] ) ) {
+        $tech_name = sanitize_text_field( wp_unslash( $_POST['tech_name'] ) );
+    } else {
+        $tech_name = '';
+    }
+    if ( ! empty( $_POST['tech_telephone'] ) ) {
+        $tech_telephone = sanitize_text_field( wp_unslash( $_POST['tech_telephone'] ) );
+    } else {
+        $tech_telephone = '';
+    }
+    if ( ! empty( $_POST['tech_email'] ) ) {
+        $tech_email = sanitize_text_field( wp_unslash( $_POST['tech_email'] ) );
+    } else {
+        $tech_email = '';
+    }
+
+    $bluem_options['senderID']               = $acc_senderid;
+    $bluem_options['test_accessToken']       = $acc_testtoken;
+    $bluem_options['production_accessToken'] = $acc_prodtoken;
+
+    $bluem_registration['company']['name']      = $company_name;
+    $bluem_registration['company']['telephone'] = $company_telephone;
+    $bluem_registration['company']['email']     = $company_email;
+
+    $bluem_registration['tech_contact']['name']      = $tech_name;
+    $bluem_registration['tech_contact']['telephone'] = $tech_telephone;
+    $bluem_registration['tech_contact']['email']     = $tech_email;
+
+    // Sent registration notify email
+    ( new BluemActivationNotifier() )->reportActivatedPlugin();
+
+
+    // Update Bluem options
+    update_option( 'bluem_woocommerce_options', $bluem_options );
+
+    // Update Bluem registration
+    update_option( 'bluem_woocommerce_registration', $bluem_registration );
+
+    // Set plugin registration as done
+    update_option( 'bluem_plugin_registration', true );
+
+    wp_safe_redirect( admin_url( 'admin.php?page=bluem-activate' ), 303 );
+    exit;
 }
+
 
 
 function bluem_requests_view(): void

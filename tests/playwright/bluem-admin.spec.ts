@@ -45,7 +45,11 @@ test('administrator can deactivate and reactivate Bluem', async ({ page }) => {
   await page.locator('#tech_name').fill('Bluem Acceptance Tester');
   await page.locator('#tech_telephone').fill('0200000001');
   await page.locator('#tech_email').fill('tester@example.com');
+  const submission = page.waitForResponse(response =>
+    response.request().method() === 'POST' && response.url().includes('page=bluem-activate')
+  );
   await page.locator('#activateform input[type="submit"]').click();
+  expect((await submission).status()).toBe(303);
   await expect(page.locator('body')).toContainText('The plugin has been activated');
 });
 
