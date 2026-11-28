@@ -159,10 +159,12 @@ integration_test:
 	@printf 'HPOS/order-storage integration tests:\n';
 	bash ./scripts/run-hpos-integration-test.sh
 
-.PHONY: wordpress_7_1_compatibility_test
-wordpress_7_1_compatibility_test:
-	@printf 'WordPress 7.1 compatibility checks:\n';
+.PHONY: wordpress_7_2_compatibility_test
+wordpress_7_2_compatibility_test: export WORDPRESS_IMAGE = wordpress:beta-7.2-RC3-php8.4-apache
+wordpress_7_2_compatibility_test:
+	@printf 'WordPress 7.2 compatibility checks:\n';
 	$(MAKE) acceptance_smoke_test
+	test "$$(docker compose run --rm wpcli --allow-root core version)" = "7.2-RC3"
 	$(MAKE) acceptance_settings_test
 	$(MAKE) acceptance_checkout_test
 	$(MAKE) integration_test
@@ -249,6 +251,8 @@ pre-deployment:
 	@rm -f $(BUILD_DIR)/vendor/robrichards/xmlseclibs/CHANGELOG.txt $(BUILD_DIR)/vendor/robrichards/xmlseclibs/README.md $(BUILD_DIR)/vendor/robrichards/xmlseclibs/composer.json $(BUILD_DIR)/vendor/robrichards/xmlseclibs/phpunit.xml
 	@rm -rf $(BUILD_DIR)/vendor/robrichards/xmlseclibs/.github
 	@rm -rf $(BUILD_DIR)/vendor/selective/xmldsig/.github
+	@rm -rf "$(BUILD_DIR)/vendor/sentry/sentry/scripts"
+	@rm -f "$(BUILD_DIR)/vendor/sentry/sentry/CONTRIBUTING.md" "$(BUILD_DIR)/vendor/sentry/sentry/analysis-baseline.toml" "$(BUILD_DIR)/vendor/sentry/sentry/mago.toml"
 	@find $(BUILD_DIR)/vendor -depth \( -type d \( -name .github -o -name docs -o -name examples -o -name tests \) -o -type f \( -name '.*' -o -name AGENTS.md -o -name README.md -o -name RELEASING.md -o -name v2-api-plan.md -o -name Makefile -o -name changelog.md -o -name composer.json -o -name composer.lock -o -name phpcs.xml -o -name phpcs.xml.dist -o -name phpunit.xml -o -name rector.php \) \) -exec rm -rf {} +
 
 add-tag:

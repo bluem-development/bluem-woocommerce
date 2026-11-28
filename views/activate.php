@@ -212,7 +212,7 @@ esc_html_e('For more information:', 'bluem');
         return isValid;
     }
 
-    jQuery(document).ready(function () {
+    jQuery(function () {
         jQuery("#activateform").on('submit', function (e) {
             if (!validateRequiredInputs()) {
                 e.preventDefault();
