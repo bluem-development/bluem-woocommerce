@@ -65,6 +65,7 @@
 
 
     <form id="activateform" method="POST">
+        <?php wp_nonce_field( 'bluem_activate' ); ?>
         <h2><?php esc_html_e('Account details', 'bluem'); ?></h2>
         <div class="wizard-flexbox">
             <table class="form-table">
