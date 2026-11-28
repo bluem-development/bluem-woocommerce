@@ -8,8 +8,6 @@ if (!class_exists('WooCommerce') || !function_exists('wc_create_order')) {
     WP_CLI::error('WooCommerce is not loaded.');
 }
 
-require_once WP_PLUGIN_DIR . '/bluem-woocommerce/gateways/Bluem_Payment_Gateway.php';
-
 use Bluem\Wordpress\Payments\BluemOrderQuery;
 
 // The gateway registers these during normal configured gateway boot. Registering
