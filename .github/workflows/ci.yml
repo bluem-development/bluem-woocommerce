@@ -122,6 +122,47 @@ jobs:
                   path: /tmp/bluem-wordpress-7-2-diagnostics
                   if-no-files-found: warn
 
+    wordpress-7-2-php-8-6:
+        runs-on: ubuntu-latest
+        name: WordPress 7.2 production package (PHP 8.6)
+        timeout-minutes: 20
+        env:
+            WORDPRESS_IMAGE: wordpress:beta-7.2-RC3-php8.6-apache
+            WORDPRESS_CLI_IMAGE: wordpress:cli-php8.6
+
+        steps:
+            - uses: actions/checkout@v7
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.6'
+                  tools: composer:v2
+                  coverage: none
+
+            - name: Build and activate the production package with WooCommerce
+              run: |
+                  make acceptance_checkout_prepare
+                  php scripts/check-production-dependencies.php docker/plugins/bluem
+
+            - name: Verify runtimes, gateways and shortcodes
+              run: |
+                  docker compose exec -T wordpress php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 6 ? 0 : 1);'
+                  docker compose run --rm wpcli --allow-root eval 'if (PHP_MAJOR_VERSION !== 8 || PHP_MINOR_VERSION !== 6) { WP_CLI::error(PHP_VERSION); }'
+                  test "$(docker compose run --rm wpcli --allow-root core version)" = "7.2-RC3"
+                  curl --fail --silent --show-error --location http://localhost:8000/ > /dev/null
+                  docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-test-gateways.php
+
+            - name: Verify mandate callback lookup in both order stores
+              run: |
+                  for mode in enable disable; do
+                      docker compose run --rm wpcli --allow-root wc hpos sync
+                      docker compose run --rm wpcli --allow-root wc hpos "$mode"
+                      docker compose run --rm -T wpcli --allow-root eval-file - < tests/Integration/order-storage-test.php
+                  done
+
+            - name: Show service logs on failure
+              if: failure()
+              run: docker compose logs --no-color wordpress db
+
     acceptance-smoke:
         runs-on: ubuntu-latest
         name: Acceptance smoke (PHP 8.4)
