@@ -60,13 +60,20 @@ prepare_site() {
 
     wp plugin install woocommerce --version="${woocommerce_version}" --activate --force
     echo "Activating the Bluem checkout in the HPOS fixture..."
-    wp --require=/var/www/html/wp-content/plugins/bluem-woocommerce/scripts/ci-hpos-memory-probe.php \
-        plugin activate bluem-woocommerce
+    local activation_probe=/var/www/html/wp-content/plugins/bluem-woocommerce/scripts/ci-bluem-activation-probe.php
+    wp --require="${activation_probe}" plugin activate bluem-woocommerce
 
     echo "Checking Bluem activation in a fresh WP-CLI process..."
     if ! wp plugin is-active bluem-woocommerce; then
         echo "Bluem is not active after wp plugin activate returned successfully." >&2
         wp plugin list --name=bluem-woocommerce --fields=name,status,version --format=table || true
+        echo "Activation control: retry with only WooCommerce skipped in this disposable fixture."
+        wp --require="${activation_probe}" --skip-plugins=woocommerce plugin activate bluem-woocommerce || true
+        if wp plugin is-active bluem-woocommerce; then
+            echo "Activation control: Bluem became active when WooCommerce was skipped during activation."
+        else
+            echo "Activation control: Bluem still inactive after skipping WooCommerce during activation."
+        fi
         exit 1
     fi
 
