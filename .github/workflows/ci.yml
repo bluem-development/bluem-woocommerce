@@ -127,7 +127,7 @@ jobs:
         name: WordPress 7.2 production package (PHP 8.6)
         timeout-minutes: 20
         env:
-            WORDPRESS_IMAGE: wordpress:beta-7.2-RC3-php8.6-apache
+            WORDPRESS_IMAGE: wordpress:beta-7.2-RC4-php8.6-apache
             WORDPRESS_CLI_IMAGE: wordpress:cli-php8.6
 
         steps:
@@ -147,7 +147,7 @@ jobs:
               run: |
                   docker compose exec -T wordpress php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 6 ? 0 : 1);'
                   docker compose run --rm wpcli --allow-root eval 'if (PHP_MAJOR_VERSION !== 8 || PHP_MINOR_VERSION !== 6) { WP_CLI::error(PHP_VERSION); }'
-                  test "$(docker compose run --rm wpcli --allow-root core version)" = "7.2-RC3"
+                  test "$(docker compose run --rm wpcli --allow-root core version)" = "7.2-RC4"
                   curl --fail --silent --show-error --location http://localhost:8000/ > /dev/null
                   docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-test-gateways.php
 
