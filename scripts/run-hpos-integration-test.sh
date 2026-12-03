@@ -60,7 +60,8 @@ prepare_site() {
 
     wp plugin install woocommerce --version="${woocommerce_version}" --activate --force
     echo "Activating the Bluem checkout in the HPOS fixture..."
-    wp plugin activate bluem-woocommerce
+    wp --require=/var/www/html/wp-content/plugins/bluem-woocommerce/scripts/ci-hpos-memory-probe.php \
+        plugin activate bluem-woocommerce
 
     echo "Checking Bluem activation in a fresh WP-CLI process..."
     if ! wp plugin is-active bluem-woocommerce; then
