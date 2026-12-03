@@ -18,6 +18,20 @@ foreach (['wp_loaded', 'admin_init', 'activate_plugin'] as $hook) {
 }
 WP_CLI::add_hook('before_invoke:plugin activate', static fn () => $checkpoint('before-plugin-activate-command'));
 
+// Record the caller, never the destination or function arguments.
+WP_CLI::add_wp_hook('wp_redirect', static function ($location) {
+    $callers = [];
+    foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 12) as $frame) {
+        if (isset($frame['class'], $frame['function']) && $frame['class'] !== 'WP_Hook') {
+            $callers[] = $frame['class'] . '::' . $frame['function'];
+        } elseif (($frame['function'] ?? '') === 'wp_safe_redirect') {
+            $callers[] = 'wp_safe_redirect';
+        }
+    }
+    fprintf(STDERR, "[activation-ci] redirect_callers=%s\n", implode(' > ', $callers));
+    return $location;
+}, PHP_INT_MIN, 1);
+
 register_shutdown_function(static function (): void {
     $root = dirname(__DIR__) . '/';
     $entryLoaded = false;
