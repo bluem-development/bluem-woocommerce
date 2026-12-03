@@ -155,8 +155,18 @@ jobs:
               run: |
                   for mode in enable disable; do
                       echo "Synchronizing WooCommerce order stores before HPOS mode: $mode"
-                      docker compose run --rm wpcli --allow-root \
-                          --require=/opt/bluem-scripts/ci-hpos-memory-probe.php wc hpos sync
+                      if docker compose run --rm wpcli --allow-root \
+                          --require=/opt/bluem-scripts/ci-hpos-memory-probe.php wc hpos sync; then
+                          :
+                      else
+                          sync_status=$?
+                          echo "Diagnostic control: retry sync with only Bluem skipped in this disposable fixture"
+                          docker compose run --rm wpcli --allow-root \
+                              --require=/opt/bluem-scripts/ci-hpos-memory-probe.php \
+                              --skip-plugins=bluem wc hpos sync \
+                              || echo "Diagnostic control also failed (exit $?)"
+                          exit "$sync_status"
+                      fi
                       docker compose run --rm wpcli --allow-root wc hpos "$mode"
                       docker compose run --rm -T wpcli --allow-root eval-file - < tests/Integration/order-storage-test.php
                   done
