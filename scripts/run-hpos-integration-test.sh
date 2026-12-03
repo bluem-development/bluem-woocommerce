@@ -59,7 +59,13 @@ prepare_site() {
     fi
 
     wp plugin install woocommerce --version="${woocommerce_version}" --activate --force
-    wp plugin activate bluem-woocommerce
+    # WooCommerce checks admin capabilities during WP-CLI plugin activation.
+    # Run as the administrator created by this disposable fixture.
+    wp --user=wordpress plugin activate bluem-woocommerce
+    if ! wp plugin is-active bluem-woocommerce; then
+        echo "Bluem is still inactive after the activation command." >&2
+        return 1
+    fi
     wp option update permalink_structure '/%postname%/'
 }
 
