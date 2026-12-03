@@ -59,7 +59,20 @@ prepare_site() {
     fi
 
     wp plugin install woocommerce --version="${woocommerce_version}" --activate --force
+    echo "Activating the Bluem checkout in the HPOS fixture..."
     wp plugin activate bluem-woocommerce
+
+    echo "Checking Bluem activation in a fresh WP-CLI process..."
+    if ! wp plugin is-active bluem-woocommerce; then
+        echo "Bluem is not active after wp plugin activate returned successfully." >&2
+        wp plugin list --name=bluem-woocommerce --fields=name,status,version --format=table || true
+        exit 1
+    fi
+
+    wp eval 'if (!is_callable([\Bluem\Wordpress\Payments\BluemOrderQuery::class, "mapHposArgs"])) {
+        WP_CLI::error("Bluem is active, but its order query adapter is not callable. Check the checkout mount and Composer autoloader.");
+    }
+    WP_CLI::success("Bluem is active and its order query adapter is callable.");'
     wp option update permalink_structure '/%postname%/'
 }
 
