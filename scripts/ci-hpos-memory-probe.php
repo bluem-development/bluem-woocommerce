@@ -6,7 +6,7 @@ if (!defined('WP_CLI') || !WP_CLI) {
     return;
 }
 
-// This probe is loaded only by the CI invocation of wp wc hpos sync.
+// Only CI's Bluem activation and HPOS sync commands load this probe.
 $report = static function (string $phase): void {
     static $seenPhases = [];
 
@@ -45,3 +45,8 @@ foreach (['plugins_loaded', 'init', 'rest_api_init'] as $hook) {
     WP_CLI::add_wp_hook($hook, static fn () => $report($hook . ':end'), PHP_INT_MAX, 0);
 }
 WP_CLI::add_hook('after_wp_load', static fn () => $report('after-wp-load'));
+
+foreach (['activate_bluem-woocommerce/bluem.php', 'activated_plugin'] as $hook) {
+    WP_CLI::add_wp_hook($hook, static fn () => $report($hook . ':start'), PHP_INT_MIN, 0);
+    WP_CLI::add_wp_hook($hook, static fn () => $report($hook . ':end'), PHP_INT_MAX, 0);
+}
