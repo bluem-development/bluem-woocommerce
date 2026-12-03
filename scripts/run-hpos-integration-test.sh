@@ -45,6 +45,12 @@ wp() {
     compose run --rm --no-deps wpcli --allow-root "$@"
 }
 
+wp_hpos() {
+    # Give only the disposable HPOS CLI checks room for WordPress REST bootstrap.
+    compose run --rm -T --no-deps --entrypoint php wpcli \
+        -d memory_limit=256M /usr/local/bin/wp --allow-root "$@"
+}
+
 prepare_site() {
     compose up --detach db wordpress
     wait_for_wordpress
@@ -77,15 +83,15 @@ for hpos_mode in enabled disabled; do
     prepare_site
 
     if [[ "${hpos_mode}" == "enabled" ]]; then
-        wp wc hpos enable
+        wp_hpos wc hpos enable
     else
-        wp wc hpos disable
+        wp_hpos wc hpos disable
     fi
 
     echo "Running order-storage integration test with HPOS ${hpos_mode}..."
-    wp eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/order-storage-test.php
-    wp eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/request-lookup-test.php
-    wp eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/request-log-link-test.php
+    wp_hpos eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/order-storage-test.php
+    wp_hpos eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/request-lookup-test.php
+    wp_hpos eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/request-log-link-test.php
     compose down --volumes --remove-orphans
 done
 
