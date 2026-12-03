@@ -45,6 +45,12 @@ wp() {
     compose run --rm --no-deps wpcli --allow-root "$@"
 }
 
+wp_hpos() {
+    # Give only the disposable HPOS CLI checks room for WordPress REST bootstrap.
+    compose run --rm -T --no-deps --entrypoint php wpcli \
+        -d memory_limit=256M /usr/local/bin/wp --allow-root "$@"
+}
+
 prepare_site() {
     compose up --detach db wordpress
     wait_for_wordpress
@@ -58,8 +64,16 @@ prepare_site() {
             --admin_email=wordpress@example.test
     fi
 
-    wp plugin install woocommerce --version="${woocommerce_version}" --activate --force
+    # Activate Bluem before WooCommerce, as in the checkout acceptance fixture.
+    # Fresh WooCommerce admin initialization can exit before the next activation command runs.
     wp plugin activate bluem-woocommerce
+    wp plugin install woocommerce --version="${woocommerce_version}" --activate --force
+    for plugin in bluem-woocommerce woocommerce; do
+        if ! wp plugin is-active "$plugin"; then
+            echo "$plugin is inactive after fixture setup." >&2
+            return 1
+        fi
+    done
     wp option update permalink_structure '/%postname%/'
 }
 
@@ -69,15 +83,15 @@ for hpos_mode in enabled disabled; do
     prepare_site
 
     if [[ "${hpos_mode}" == "enabled" ]]; then
-        wp wc hpos enable
+        wp_hpos wc hpos enable
     else
-        wp wc hpos disable
+        wp_hpos wc hpos disable
     fi
 
     echo "Running order-storage integration test with HPOS ${hpos_mode}..."
-    wp eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/order-storage-test.php
-    wp eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/request-lookup-test.php
-    wp eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/request-log-link-test.php
+    wp_hpos eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/order-storage-test.php
+    wp_hpos eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/request-lookup-test.php
+    wp_hpos eval-file /var/www/html/wp-content/plugins/bluem-woocommerce/tests/Integration/request-log-link-test.php
     compose down --volumes --remove-orphans
 done
 

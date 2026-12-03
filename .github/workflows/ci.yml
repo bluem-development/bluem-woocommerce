@@ -153,10 +153,16 @@ jobs:
 
             - name: Verify mandate callback lookup in both order stores
               run: |
+                  wp_hpos() {
+                      # Scope the extra memory to the disposable HPOS CLI processes.
+                      docker compose run --rm -T --entrypoint php wpcli \
+                          -d memory_limit=256M /usr/local/bin/wp --allow-root "$@"
+                  }
+
                   for mode in enable disable; do
-                      docker compose run --rm wpcli --allow-root wc hpos sync
-                      docker compose run --rm wpcli --allow-root wc hpos "$mode"
-                      docker compose run --rm -T wpcli --allow-root eval-file - < tests/Integration/order-storage-test.php
+                      wp_hpos wc hpos sync
+                      wp_hpos wc hpos "$mode"
+                      wp_hpos eval-file - < tests/Integration/order-storage-test.php
                   done
 
             - name: Show service logs on failure
