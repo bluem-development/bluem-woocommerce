@@ -58,14 +58,16 @@ prepare_site() {
             --admin_email=wordpress@example.test
     fi
 
+    # Activate Bluem before WooCommerce, as in the checkout acceptance fixture.
+    # Fresh WooCommerce admin initialization can exit before the next activation command runs.
+    wp plugin activate bluem-woocommerce
     wp plugin install woocommerce --version="${woocommerce_version}" --activate --force
-    # WooCommerce checks admin capabilities during WP-CLI plugin activation.
-    # Run as the administrator created by this disposable fixture.
-    wp --user=wordpress plugin activate bluem-woocommerce
-    if ! wp plugin is-active bluem-woocommerce; then
-        echo "Bluem is still inactive after the activation command." >&2
-        return 1
-    fi
+    for plugin in bluem-woocommerce woocommerce; do
+        if ! wp plugin is-active "$plugin"; then
+            echo "$plugin is inactive after fixture setup." >&2
+            return 1
+        fi
+    done
     wp option update permalink_structure '/%postname%/'
 }
 
