@@ -154,7 +154,9 @@ jobs:
             - name: Verify mandate callback lookup in both order stores
               run: |
                   for mode in enable disable; do
-                      docker compose run --rm wpcli --allow-root wc hpos sync
+                      echo "Synchronizing WooCommerce order stores before HPOS mode: $mode"
+                      docker compose run --rm wpcli --allow-root \
+                          --require=/opt/bluem-scripts/ci-hpos-memory-probe.php wc hpos sync
                       docker compose run --rm wpcli --allow-root wc hpos "$mode"
                       docker compose run --rm -T wpcli --allow-root eval-file - < tests/Integration/order-storage-test.php
                   done
