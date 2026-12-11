@@ -160,11 +160,11 @@ integration_test:
 	bash ./scripts/run-hpos-integration-test.sh
 
 .PHONY: wordpress_7_2_compatibility_test
-wordpress_7_2_compatibility_test: export WORDPRESS_IMAGE = wordpress:beta-7.2-RC4-php8.4-apache
+wordpress_7_2_compatibility_test: export WORDPRESS_IMAGE = wordpress:7.2.0-php8.4-apache
 wordpress_7_2_compatibility_test:
 	@printf 'WordPress 7.2 compatibility checks:\n';
 	$(MAKE) acceptance_smoke_test
-	test "$$(docker compose run --rm wpcli --allow-root core version)" = "7.2-RC4"
+	test "$$(docker compose run --rm wpcli --allow-root core version)" = "7.2"
 	$(MAKE) acceptance_settings_test
 	$(MAKE) acceptance_checkout_test
 	$(MAKE) integration_test
