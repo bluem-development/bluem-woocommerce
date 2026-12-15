@@ -69,7 +69,7 @@ If you want to use this repository, follow the following steps to compile
 
 1. Download the contents of this repository as a ZIP file, or clone it to your computer
 2. Install [Composer](https://getcomposer.org) on your local machine
-3. Run the `composer update` command in the downloaded folder. This will generate a `vendor` folder and install all required dependencies and libraries.
+3. Run `composer install --no-dev --prefer-dist` in the downloaded folder to install the locked production dependencies into `vendor`.
 4. Ensure the folder and its contents are located at the `./wp-content/plugins/bluem-woocommerce` path. (You could also compress the contents of this folder into a ZIP file and upload this into your site).
 5. Your plug-in should now be visible within your WordPress plug-in list. Activate the plug-in from this page
 
@@ -273,26 +273,20 @@ Our plug-in will store the above data in the fields with the corresponding names
 
 ## Docker
 
-The Dockerfile within this package is used to run composer with a specific PHP version.
-Please follow the steps below to build a Docker environment and run composer.
+The root Dockerfile runs Composer with PHP 8.4 for local development. It is
+not the WordPress Compose image and is not included in the plugin ZIP.
 
-1) Build the Docker environment.
-
-```shell
-docker build -t my-php8-composer .
-```
-
-1) Run composer in the created Docker environment.
+From the repository root, rebuild the image and install the locked production dependencies:
 
 ```shell
-docker run --rm -v $(pwd):/var/www my-php8-composer composer show
+docker build --pull -t bluem-php84-composer .
+docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+  -v "$PWD:/var/www" bluem-php84-composer \
+  composer install --no-dev --prefer-dist --no-interaction
 ```
 
-1) Prepare plug-in dependencies before deployment.
-
-```shell
-docker run --rm -v $(pwd):/var/www my-php8-composer composer update --no-dev
-```
+Omit `--no-dev` if you also need the development dependencies. Use
+`make pre-deployment` for the distributable plugin package.
 
 # Support
 
