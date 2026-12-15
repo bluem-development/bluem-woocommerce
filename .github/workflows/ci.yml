@@ -65,6 +65,27 @@ jobs:
                   configuration: ./.github/workflows/phpunit.xml
             - run: echo "🍏 This job's status is ${{ job.status }}."
 
+    composer-docker-image:
+        runs-on: ubuntu-latest
+        name: Developer Docker image (PHP 8.4)
+        timeout-minutes: 10
+
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Build Composer image and verify locked production dependencies
+              run: |
+                  set -euo pipefail
+                  docker build --pull -t bluem-php84-composer .
+                  in_image() {
+                      docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+                          -v "$PWD:/var/www" bluem-php84-composer "$@"
+                  }
+                  in_image php -r 'echo PHP_VERSION, PHP_EOL; exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 && PHP_RELEASE_VERSION >= 27 ? 0 : 1);'
+                  in_image composer install --no-dev --prefer-dist --no-interaction
+                  in_image composer check-platform-reqs --no-dev
+                  git diff --exit-code -- composer.lock
+
     hpos-integration:
         runs-on: ubuntu-latest
         name: HPOS integration (PHP 8.4)
