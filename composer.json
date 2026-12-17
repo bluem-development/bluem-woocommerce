@@ -19,7 +19,7 @@
         "php": ">=8.4",
         "bluem-development/bluem-php": "^2.7.4",
         "ext-json": "*",
-        "sentry/sentry": "^4.15"
+        "sentry/sentry": "^5.0"
     },
     "minimum-stability": "dev",
     "prefer-stable": true,
