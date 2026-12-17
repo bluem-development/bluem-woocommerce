@@ -273,6 +273,8 @@ jobs:
             - run: composer install --no-interaction --prefer-dist
             - name: Run gateway and checkout acceptance tests
               run: make acceptance_checkout_test
+            - name: Verify the signed iDEAL webhook against the WooCommerce endpoint
+              run: bash scripts/acceptance-test-signed-payment-webhook.sh
             - name: Collect checkout diagnostics
               if: ${{ failure() }}
               run: |
