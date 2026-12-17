@@ -16,11 +16,14 @@ actual `make pre-deployment` package against the runtime lock and rejects dev
 packages and npm tooling. The top-level Composer manifest and lock stay shipped
 for support diagnostics, although the dev packages themselves do not ship.
 
-Dependabot checks Composer, npm and GitHub Actions weekly with at most five
-open version PRs per ecosystem. Routine minor/patch Composer changes are grouped
+Dependabot checks Composer, npm, GitHub Actions and the root Dockerfile weekly.
+The Docker updater only tracks patches to the pinned PHP image, with at most two
+open version PRs; PHP minor/major changes and Docker Compose image changes
+require a separate review. Other ecosystems allow up to five open version PRs. Routine minor/patch Composer changes are grouped
 by runtime versus development usage. Major version updates remain individual.
-The coding standards security group uses `applies-to: security-updates` and
-explicit package patterns; runtime security updates remain individual. Security
+The coding-standards tools and the dev-only Symfony BrowserKit/DomCrawler pair
+have separate security groups with explicit package patterns, so related alerts
+can be fixed together. Runtime security updates remain individual. Security
 updates operate independently of the weekly version schedule. Grouping is a
 review aid, not a guarantee of compatibility. Review every resolved lock diff.
 See [GitHub security update configuration](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-security-updates)

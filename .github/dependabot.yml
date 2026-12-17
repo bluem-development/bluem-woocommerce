@@ -20,6 +20,11 @@ updates:
           - wp-coding-standards/wpcs
           - squizlabs/php_codesniffer
           - phpcsstandards/*
+      browser-kit-security:
+        applies-to: security-updates
+        patterns:
+          - symfony/browser-kit
+          - symfony/dom-crawler
 
   - package-ecosystem: npm
     directory: /
@@ -40,3 +45,17 @@ updates:
     groups:
       actions:
         update-types: [minor, patch]
+
+  # Track patches to the exact PHP image used by the local Composer check.
+  # Keep minimum-PHP branch and Docker Compose changes deliberate.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    allow:
+      - dependency-name: php
+    ignore:
+      - dependency-name: php
+        update-types: [version-update:semver-major, version-update:semver-minor]
