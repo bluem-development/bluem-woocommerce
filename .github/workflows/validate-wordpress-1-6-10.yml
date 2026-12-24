@@ -80,6 +80,8 @@ jobs:
           docker compose exec -T wordpress php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 ? 0 : 1);'
           docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-test-gateways.php
           docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-test-permalink-routing.php
+          test ! -e vendor
+          ln -s "$PWD/docker/plugins/bluem/vendor" vendor
           bash scripts/acceptance-test-signed-payment-webhook.sh
           (cd docker/plugins && sha256sum -c "$RUNNER_TEMP/release-artifacts/bluem-1.6.10-files.sha256" --quiet)
           (cd "$RUNNER_TEMP/release-artifacts" && sha256sum -c bluem-1.6.10.zip.sha256)
