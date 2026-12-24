@@ -4,7 +4,7 @@ Tags: Bluem,Payments,iDIN,iDEAL,eMandates
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 1.6.9
+Stable tag: 1.6.10
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -98,6 +98,7 @@ Shortcode: `[bluem_identificatieformulier]`
 It is possible to programmatically block display and functionality on your site based on the verification status. Please contact us if you are interested in developing this in your site.
 
 == Changelog ==
+- 1.6.10: Security update: Bluem PHP 2.7.5 now requires a patched phpseclib (3.0.60 or newer) for XML signature verification.
 - 1.6.9: Updated the Guzzle PSR-7 library to 2.13.8 and patched development dependencies. Added automated tests for signed iDEAL payment notifications.
 - 1.6.8: Updated Bluem PHP to 2.7.4 and its XML signature verification library to a patched version. Verified compatibility with stable WordPress 7.2.
 - 1.6.7: Tested with WordPress 7.2 RC3. Fixed a redirect warning after submitting the Bluem activation form. Localized the direct debit mandate shortcode and added optional notice and button labels and documented CSS selectors. Fixed the admin transaction list when the request type filter is missing or invalid. Aligned the version in diagnostics with the plugin version and updated development dependencies.

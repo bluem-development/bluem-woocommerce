@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "39dc28f616b242c8e42fd9e433c4d105",
+    "content-hash": "fb25bd307a84f919ca8a817cc98e1251",
     "packages": [
         {
             "name": "bluem-development/bluem-php",
-            "version": "2.7.4",
+            "version": "2.7.5",
             "source": {
                 "type": "git",
                 "url": "https://github.com/bluem-development/bluem-php.git",
-                "reference": "9c270470aa70db86a3cabed230cc8f931b4094a1"
+                "reference": "a27060f0e6587f27e9004c35b01b41d4009985dc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/bluem-development/bluem-php/zipball/9c270470aa70db86a3cabed230cc8f931b4094a1",
-                "reference": "9c270470aa70db86a3cabed230cc8f931b4094a1",
+                "url": "https://api.github.com/repos/bluem-development/bluem-php/zipball/a27060f0e6587f27e9004c35b01b41d4009985dc",
+                "reference": "a27060f0e6587f27e9004c35b01b41d4009985dc",
                 "shasum": ""
             },
             "require": {
@@ -29,6 +29,9 @@
                 "ext-simplexml": "*",
                 "php": ">=8.3",
                 "robrichards/xmlseclibs": "^4.0.2"
+            },
+            "conflict": {
+                "phpseclib/phpseclib": "<3.0.60"
             },
             "require-dev": {
                 "phpcompatibility/php-compatibility": "^9.3",
@@ -69,10 +72,10 @@
             ],
             "support": {
                 "issues": "https://github.com/bluem-development/bluem-php",
-                "source": "https://github.com/bluem-development/bluem-php/tree/2.7.4"
+                "source": "https://github.com/bluem-development/bluem-php/tree/2.7.5"
             },
-            "time": "2026-12-15T09:40:51+00:00",
-            "published-time": "2026-12-15T09:47:49+00:00"
+            "time": "2026-12-23T19:00:33+00:00",
+            "published-time": "2026-12-23T19:02:19+00:00"
         },
         {
             "name": "guzzlehttp/psr7",
