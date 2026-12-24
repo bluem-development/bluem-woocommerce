@@ -1,0 +1,171 @@
+name: Publish reviewed Bluem WordPress 1.6.10
+on:
+  push:
+    branches: ['release/publish-wordpress-1.6.10']
+    paths: ['.github/workflows/publish-wordpress-1-6-10.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency: publish-bluem-wordpress-1610
+env:
+  GH_REPO: bluem-development/bluem-woocommerce
+  TARGET: 'aca8f6014ab6b295f8726209e28cbad524ced33f'
+  TAG: '1.6.10'
+  PACKAGE_SHA256: '683b825753f5cad15b8fb9b37c2a02d59051a3dd8a82081e8c0f4096665d410f'
+  PACKAGE_RUN: '51560934559'
+jobs:
+  github-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify the approved source and test results
+        run: |
+          set -euo pipefail
+          for run in 51560463043 51560463006; do
+            test "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .head_sha)" = "$TARGET"
+            test "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .conclusion)" = success
+          done
+          test "$(gh api "repos/$GH_REPO/actions/runs/$PACKAGE_RUN" --jq .head_sha)" = '23680fe247160bcbd222f2df0520748d1e991ef8'
+          test "$(gh api "repos/$GH_REPO/actions/runs/$PACKAGE_RUN" --jq .conclusion)" = success
+          test "$(gh api "repos/$GH_REPO/commits/master" --jq .sha)" = "$TARGET"
+          test "$(gh api "repos/$GH_REPO/contents/build.env?ref=$TARGET" --jq .content | base64 -d)" = "PLUGIN_VERSION=$TAG"
+          mkdir -p "$RUNNER_TEMP/package"
+          gh run download "$PACKAGE_RUN" --repo "$GH_REPO" --name bluem-1.6.10-reviewed-package --dir "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package"
+          echo "$PACKAGE_SHA256  bluem-1.6.10.zip" | sha256sum -c -
+          sha256sum -c bluem-1.6.10.zip.sha256
+          unzip -q bluem-1.6.10.zip
+          sha256sum --quiet -c bluem-1.6.10-files.sha256
+      - name: Publish stable GitHub release from immutable source
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/package"
+          test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '[.[] | select(.ref == "refs/tags/1.6.10")] | length')" = 0
+          test -z "$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name == "1.6.10") | .id')"
+          svn_tags="$(curl --fail --silent --show-error https://plugins.svn.wordpress.org/bluem/tags/)"
+          grep -F '1.6.9/' <<< "$svn_tags" >/dev/null
+          if grep -F 'href="1.6.10/"' <<< "$svn_tags"; then echo 'SVN tag already exists; stop'; exit 1; fi
+          tag_object="$(gh api --method POST "repos/$GH_REPO/git/tags" -f tag="$TAG" -f message="Release $TAG" -f object="$TARGET" -f type=commit --jq .sha)"
+          gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$tag_object" >/dev/null
+          test "$(gh api "repos/$GH_REPO/git/tags/$tag_object" --jq .object.sha)" = "$TARGET"
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          Security maintenance release. Updates Bluem PHP to 2.7.5 and ships phpseclib 3.0.60, with an SDK-level constraint to prevent installation of vulnerable older phpseclib versions. XML signature verification continues to use xmlseclibs 4.0.2.
+          
+          Validated with the full CI suite, dependency audits, production dependency isolation and the attached production ZIP on WordPress 7.2 / PHP 8.4 with WooCommerce, including an isolated signed iDEAL webhook.
+          NOTES
+          gh release create "$TAG" bluem-1.6.10.zip bluem-1.6.10.zip.sha256 bluem-1.6.10-files.sha256 --repo "$GH_REPO" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release view "$TAG" --repo "$GH_REPO" --json url,isDraft,isPrerelease,assets
+  wordpress-svn:
+    needs: github-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify and stage the same reviewed package
+        run: |
+          set -euo pipefail
+          command -v svn || { sudo apt-get update && sudo apt-get install -y --no-install-recommends subversion; }
+          svn --version --quiet
+          mkdir -p "$RUNNER_TEMP/package" "$RUNNER_TEMP/svn-review"
+          gh run download "$PACKAGE_RUN" --repo "$GH_REPO" --name bluem-1.6.10-reviewed-package --dir "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package"
+          echo "$PACKAGE_SHA256  bluem-1.6.10.zip" | sha256sum -c -
+          sha256sum -c bluem-1.6.10.zip.sha256
+          unzip -q bluem-1.6.10.zip
+          sha256sum --quiet -c bluem-1.6.10-files.sha256
+          url='https://plugins.svn.wordpress.org/bluem'
+          wc="$RUNNER_TEMP/svn-directory"
+          tags="$(svn ls "$url/tags")"
+          grep -Fx '1.6.9/' <<< "$tags" >/dev/null
+          if grep -Fx '1.6.10/' <<< "$tags"; then echo 'SVN tag exists; stop'; exit 1; fi
+          svn checkout --depth empty "$url" "$wc" --quiet
+          svn update --set-depth infinity "$wc/trunk" --quiet
+          svn update --depth empty "$wc/tags" --quiet
+          test -z "$(svn status "$wc")"
+          grep -Fx 'Stable tag: 1.6.9' "$wc/trunk/readme.txt"
+          test ! -e "$wc/tags/1.6.10"
+          mkdir "$wc/tags/1.6.10"
+          rsync -a --delete --exclude='.svn/' bluem/ "$wc/tags/1.6.10/"
+          rsync -a --delete --exclude='.svn/' bluem/ "$wc/trunk/"
+          svn add --force --quiet "$wc/tags/1.6.10" "$wc/trunk"
+          python3 - "$wc" <<'PY'
+          from pathlib import Path
+          import sys, subprocess, xml.etree.ElementTree as ET
+          wc = Path(sys.argv[1])
+          statuses = ET.fromstring(subprocess.check_output(['svn','status','--xml',str(wc)]))
+          missing = sorted((Path(e.attrib['path']) for e in statuses.findall('.//entry') if e.find('wc-status').attrib['item']=='missing'), key=lambda p: len(p.parts))
+          removed=[]
+          for p in missing:
+              assert p.is_relative_to(wc/'trunk'),p
+              if not any(p.is_relative_to(parent) for parent in removed):
+                  subprocess.run(['svn','delete','--force','--quiet','--',str(p)],check=True)
+                  removed.append(p)
+          PY
+          svn status --xml "$wc" > "$RUNNER_TEMP/svn-review/status.xml"
+          svn diff --summarize "$wc" > "$RUNNER_TEMP/svn-review/diff-summary.txt"
+          python3 - "$wc" "$RUNNER_TEMP/package/bluem" "$RUNNER_TEMP/svn-review/status.xml" <<'PY'
+          from pathlib import Path
+          from collections import Counter
+          import hashlib, sys, xml.etree.ElementTree as ET
+          wc, source, status = map(Path,sys.argv[1:])
+          def manifest(root):
+              result={}
+              for p in root.rglob('*'):
+                  if '.svn' in p.relative_to(root).parts: continue
+                  assert not p.is_symlink(),p
+                  if p.is_file(): result[str(p.relative_to(root))]=hashlib.sha256(p.read_bytes()).hexdigest()
+              return result
+          original=manifest(source)
+          for root in (wc/'tags/1.6.10',wc/'trunk'):
+              assert manifest(root)==original, f'SVN tree differs: {root}'
+          counts=Counter()
+          for e in ET.parse(status).findall('.//entry'):
+              p=Path(e.attrib['path'])
+              item=e.find('wc-status').attrib['item']
+              assert p.is_relative_to(wc/'tags/1.6.10') or p.is_relative_to(wc/'trunk'),p
+              assert item in ('added','modified','deleted','replaced','normal'),(p,item)
+              counts[item]+=1
+          print('STAGED_AND_VERIFIED',len(original),'files in each tree',dict(counts))
+          PY
+          svn info --show-item revision "$wc"
+      - name: Commit new tag and trunk atomically with configured SVN credentials
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SVN_USERNAME" || -z "$SVN_PASSWORD" ]]; then
+            echo 'SVN_PUBLISH_BLOCKED_MISSING_CREDENTIALS'
+            exit 0
+          fi
+          url='https://plugins.svn.wordpress.org/bluem'
+          tags="$(svn ls "$url/tags")"
+          if grep -Fx '1.6.10/' <<< "$tags"; then echo 'SVN tag exists; stop'; exit 1; fi
+          grep -Fx 'Stable tag: 1.6.9' <(svn cat "$url/trunk/readme.txt")
+          wc="$RUNNER_TEMP/svn-directory"
+          # Password stays in the runner secret and stdin; never in a command argument or log.
+          printf '%s\n' "$SVN_PASSWORD" | svn commit --non-interactive --no-auth-cache --username "$SVN_USERNAME" --password-from-stdin "$wc" -m 'Release version 1.6.10'
+          svn info "$url/tags/1.6.10"
+          svn log -l 1 -v "$url" > "$RUNNER_TEMP/svn-review/revision.txt"
+          for path in tags/1.6.10 trunk; do
+            destination="$RUNNER_TEMP/verified-${path//\//-}"
+            svn export --quiet "$url/$path" "$destination"
+            diff -qr "$RUNNER_TEMP/package/bluem" "$destination"
+            grep -Fx 'Stable tag: 1.6.10' "$destination/readme.txt"
+          done
+          echo 'SVN_PUBLISH_VERIFIED'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bluem-1.6.10-svn-review
+          path: ${{ runner.temp }}/svn-review/
+          if-no-files-found: warn
