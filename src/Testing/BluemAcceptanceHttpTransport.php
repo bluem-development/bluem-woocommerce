@@ -38,7 +38,6 @@ final class BluemAcceptanceHttpTransport implements HttpTransportInterface
         $response = curl_exec($curl);
         $statusCode = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
         $errorMessage = curl_error($curl);
-        curl_close($curl);
 
         if ($response === false) {
             throw new RuntimeException($errorMessage !== '' ? $errorMessage : 'Acceptance mock request failed');

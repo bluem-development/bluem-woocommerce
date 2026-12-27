@@ -30,6 +30,7 @@ if (!defined('ABSPATH')) {
  *
  * define('BLUEM_SENTRY_DSN', '');
  * define('BLUEM_SENTRY_ENABLED', false);
+ * Isolated test processes can also set BLUEM_SENTRY_ENABLED=0 in their environment.
  */
 final class BluemSentry
 {
@@ -371,7 +372,9 @@ final class BluemSentry
 
     private static function getDsn(): ?string
     {
-        if (defined('BLUEM_SENTRY_ENABLED') && BLUEM_SENTRY_ENABLED === false) {
+        if ((defined('BLUEM_SENTRY_ENABLED') && BLUEM_SENTRY_ENABLED === false)
+            || getenv('BLUEM_SENTRY_ENABLED') === '0'
+        ) {
             return null;
         }
 
