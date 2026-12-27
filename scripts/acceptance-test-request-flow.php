@@ -1,7 +1,14 @@
 <?php
 
+use Bluem\BluemPHP\Requests\PaymentBluemRequest;
+
 if (! defined('WP_CLI') || ! WP_CLI || ! function_exists('wc_get_order')) {
     WP_CLI::error('WooCommerce must be active before running the request-flow acceptance test.');
+}
+
+// The regression runs only against the isolated Docker mock, never a Bluem endpoint.
+if (getenv('BLUEM_ACCEPTANCE_MOCK_URL') !== 'http://mock-bluem:8080/') {
+    WP_CLI::error('The request-flow acceptance test requires the local mock-bluem transport.');
 }
 
 $bluemOptions = get_option('bluem_woocommerce_options', []);
@@ -30,7 +37,41 @@ if (! $gateway instanceof Bluem_Payment_Gateway) {
 }
 
 $_POST = [];
-$result = $gateway->process_payment($order->get_id());
+$request_observed = false;
+$assert_payment_request = static function ($request) use (&$request_observed) {
+    if (! $request instanceof PaymentBluemRequest
+        || $request->typeIdentifier !== 'createTransaction'
+        || property_exists($request, 'type_identifier')
+        || $request->TransactionType() !== 'PTX'
+        || parse_url($request->HttpRequestURL(), PHP_URL_PATH) !== '/pr/createTransactionWithToken'
+    ) {
+        throw new RuntimeException('Payment request must use the declared SDK transaction type and route.');
+    }
+
+    $request_observed = true;
+
+    return $request;
+};
+add_filter('bluem_woocommerce_enhance_payment_request', $assert_payment_request);
+
+// Exercise the real gateway path, and fail rather than merely log PHP
+// deprecations (including dynamic-property creation on PHP 8.2+).
+set_error_handler(
+    static function (int $severity, string $message, string $file, int $line): bool {
+        throw new ErrorException($message, 0, $severity, $file, $line);
+    },
+    E_DEPRECATED | E_USER_DEPRECATED
+);
+try {
+    $result = $gateway->process_payment($order->get_id());
+} finally {
+    restore_error_handler();
+    remove_filter('bluem_woocommerce_enhance_payment_request', $assert_payment_request);
+}
+if (! $request_observed) {
+    WP_CLI::error('The real gateway payment request was not observed.');
+}
+WP_CLI::log('Payment request used the declared SDK transaction type and route without PHP deprecations.');
 if (($result['result'] ?? '') !== 'success') {
     WP_CLI::error('Mocked Bluem payment creation failed: ' . wp_json_encode($result));
 }
