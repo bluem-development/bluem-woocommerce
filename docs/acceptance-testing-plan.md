@@ -43,6 +43,12 @@ the mocked payment request/status flow, and the Playwright browser suite. The
 mock transport is selected only when `BLUEM_ACCEPTANCE_MOCK_URL` is set, so the
 normal plugin path remains unchanged and no Bluem hostname is contacted.
 
+Both Docker Compose test configurations set `BLUEM_SENTRY_ENABLED=0` in the
+WordPress and WP-CLI containers so test exceptions cannot be reported to the
+production Sentry project. Set the same environment variable for isolated
+acceptance runs outside Compose, before loading WordPress. Production Sentry
+configuration remains unchanged when the variable is unset.
+
 The seeded fixture includes a product, pending order, linked Bluem payment
 request, and iDEAL gateway settings. The broad flow covers plugin deactivate /
 reactivate, admin and settings pages, WooCommerce activation and gateway

@@ -15,6 +15,32 @@ namespace Unit {
 
     final class BluemSentryTest extends TestCase
     {
+        #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+        #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+        public function testExplicitEnvironmentFlagDisablesSentryInitialization(): void
+        {
+            $previous = getenv('BLUEM_SENTRY_ENABLED');
+            $dsn = new \ReflectionMethod(BluemSentry::class, 'getDsn');
+            $initialized = new \ReflectionProperty(BluemSentry::class, 'initialized');
+
+            try {
+                putenv('BLUEM_SENTRY_ENABLED');
+                $normalDsn = $dsn->invoke(null);
+                self::assertNotNull($normalDsn);
+
+                putenv('BLUEM_SENTRY_ENABLED=0');
+                self::assertNull($dsn->invoke(null));
+                BluemSentry::initialize();
+                BluemSentry::captureReport(['message' => 'Isolated test']);
+                self::assertFalse($initialized->getValue());
+
+                putenv('BLUEM_SENTRY_ENABLED');
+                self::assertSame($normalDsn, $dsn->invoke(null));
+            } finally {
+                putenv($previous === false ? 'BLUEM_SENTRY_ENABLED' : 'BLUEM_SENTRY_ENABLED=' . $previous);
+            }
+        }
+
         public function testManualReportUsesOnlySafeAllowListedFields(): void
         {
             $safe = BluemSentry::sanitizeReportData([

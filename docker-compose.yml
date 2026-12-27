@@ -35,6 +35,7 @@ services:
       WORDPRESS_DB_PASSWORD: wordpress
       WORDPRESS_DB_NAME: wordpress
       BLUEM_ACCEPTANCE_MOCK_URL: ${BLUEM_ACCEPTANCE_MOCK_URL:-}
+      BLUEM_SENTRY_ENABLED: '0'
   wpcli:
     depends_on:
       - wordpress
@@ -50,6 +51,7 @@ services:
       WORDPRESS_DB_PASSWORD: wordpress
       WORDPRESS_DB_NAME: wordpress
       BLUEM_ACCEPTANCE_MOCK_URL: ${BLUEM_ACCEPTANCE_MOCK_URL:-}
+      BLUEM_SENTRY_ENABLED: '0'
   mock-bluem:
     image: wordpress:cli-php8.4
     volumes:

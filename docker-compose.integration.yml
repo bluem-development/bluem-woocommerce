@@ -23,6 +23,7 @@ services:
       WORDPRESS_DB_USER: wordpress
       WORDPRESS_DB_PASSWORD: wordpress
       WORDPRESS_DB_NAME: wordpress
+      BLUEM_SENTRY_ENABLED: '0'
 
   wpcli:
     depends_on:
@@ -40,6 +41,7 @@ services:
       WORDPRESS_DB_USER: wordpress
       WORDPRESS_DB_PASSWORD: wordpress
       WORDPRESS_DB_NAME: wordpress
+      BLUEM_SENTRY_ENABLED: '0'
 
 volumes:
   integration_db:
