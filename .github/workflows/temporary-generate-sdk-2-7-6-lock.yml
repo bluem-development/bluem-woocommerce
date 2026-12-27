@@ -1,0 +1,74 @@
+name: Temporary SDK 2.7.6 lock and ZIP validation
+
+on:
+  push:
+    branches: [fix/bluem-php-2-7-6-security]
+    paths: [.github/workflows/temporary-generate-sdk-2-7-6-lock.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  generate-lock-and-check-zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+      - name: Resolve only the released SDK and required dependencies
+        run: |
+          set -euo pipefail
+          composer update bluem-development/bluem-php:2.7.6 --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction
+          composer validate --no-check-publish
+          composer audit --locked --format=table --no-interaction
+          composer audit --locked --no-dev --format=table --no-interaction
+          composer show --locked bluem-development/bluem-php
+          composer show --locked robrichards/xmlseclibs
+          composer show --locked phpseclib/phpseclib
+          php -r '
+              $lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR);
+              $p = array_column($lock["packages"], null, "name");
+              if ($p["bluem-development/bluem-php"]["version"] !== "2.7.6"
+                  || $p["bluem-development/bluem-php"]["source"]["reference"] !== "10af23468ebc1c4becc23924fad1f632fd30f9e6"
+                  || version_compare($p["robrichards/xmlseclibs"]["version"], "5.0.3", "<")
+                  || version_compare($p["phpseclib/phpseclib"]["version"], "3.0.60", "<")) {
+                  exit(1);
+              }
+          '
+          echo "LOCK_BLOB_SHA=$(git hash-object composer.lock)"
+          echo BEGIN_GENERATED_LOCK_DIFF
+          git diff --no-color -- composer.lock
+          echo END_GENERATED_LOCK_DIFF
+      - name: Build and verify a local non-release ZIP
+        run: |
+          set -euo pipefail
+          make pre-deployment > "$RUNNER_TEMP/package-build.log" 2>&1 || { tail -n 150 "$RUNNER_TEMP/package-build.log"; exit 1; }
+          php scripts/check-production-dependencies.php build
+          mkdir -p "$RUNNER_TEMP/sdk-zip-stage" "$RUNNER_TEMP/sdk-zip-extract"
+          cp -a build "$RUNNER_TEMP/sdk-zip-stage/bluem"
+          (cd "$RUNNER_TEMP/sdk-zip-stage" && zip -qr "$RUNNER_TEMP/bluem-sdk-2.7.6-test.zip" bluem)
+          unzip -q "$RUNNER_TEMP/bluem-sdk-2.7.6-test.zip" -d "$RUNNER_TEMP/sdk-zip-extract"
+          extract="$RUNNER_TEMP/sdk-zip-extract/bluem"
+          php scripts/check-production-dependencies.php "$extract"
+          cmp composer.lock "$extract/composer.lock"
+          php -r '
+              require $argv[1] . "/vendor/autoload.php";
+              $sdk = \Composer\InstalledVersions::getPrettyVersion("bluem-development/bluem-php");
+              $xml = \Composer\InstalledVersions::getPrettyVersion("robrichards/xmlseclibs");
+              $crypto = \Composer\InstalledVersions::getPrettyVersion("phpseclib/phpseclib");
+              printf("ZIP runtime versions: SDK=%s xmlseclibs=%s phpseclib=%s\n", $sdk, $xml, $crypto);
+              if ($sdk !== "2.7.6"
+                  || version_compare($xml, "5.0.3", "<")
+                  || version_compare($crypto, "3.0.60", "<")) {
+                  exit(1);
+              }
+          ' "$extract"
+          echo "ZIP file count: $(find "$extract" -type f | wc -l)"
+          sha256sum "$RUNNER_TEMP/bluem-sdk-2.7.6-test.zip"
+          echo ZIP_ISOLATION_VALIDATED_NO_RELEASE
