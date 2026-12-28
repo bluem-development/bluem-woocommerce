@@ -140,6 +140,8 @@ acceptance_e2e_test: playwright_install
 	@export BLUEM_ACCEPTANCE_MOCK_URL=http://mock-bluem:8080/; \
 		$(MAKE) acceptance_checkout_prepare
 	@export BLUEM_ACCEPTANCE_MOCK_URL=http://mock-bluem:8080/; \
+		docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-test-translations.php
+	@export BLUEM_ACCEPTANCE_MOCK_URL=http://mock-bluem:8080/; \
 		php vendor/bin/codecept run Acceptance --steps
 	@export BLUEM_ACCEPTANCE_MOCK_URL=http://mock-bluem:8080/; \
 		docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-test-request-flow.php

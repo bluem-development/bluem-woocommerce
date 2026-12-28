@@ -5,17 +5,15 @@ if (!defined('ABSPATH')) {
     exit(1);
 }
 
-$plugin_file = WP_PLUGIN_DIR . '/bluem/bluem.php';
-$language_directory = dirname(plugin_basename($plugin_file)) . '/languages';
 // The translation fixture leaves the mandate module disabled.
-require_once dirname($plugin_file) . '/bluem-mandates-shortcode.php';
+require_once WP_PLUGIN_DIR . '/bluem/bluem-mandates-shortcode.php';
 
 $expected_translations = [
-    'nl_NL' => ['Verzoek aangemaakt', 'Je moet nog een incassomachtiging afgeven.', 'Machtiging afgeven'],
-    'en_US' => ['Request created', 'You still need to issue a direct debit mandate.', 'Start mandate process'],
+    'nl_NL' => ['Verzoek aangemaakt', 'Je moet nog een incassomachtiging afgeven.', 'Machtiging afgeven', 'Andere bank'],
+    'en_US' => ['Request created', 'You still need to issue a direct debit mandate.', 'Start mandate process', 'Other bank'],
 ];
 
-foreach ($expected_translations as $locale => [$expected_translation, $expected_notice, $expected_button]) {
+foreach ($expected_translations as $locale => [$expected_translation, $expected_notice, $expected_button, $expected_bank]) {
     $mo_file = WP_PLUGIN_DIR . '/bluem/languages/bluem-' . $locale . '.mo';
     if (!is_readable($mo_file)) {
         fwrite(STDERR, sprintf("Missing readable translation file: %s\n", $mo_file));
@@ -27,11 +25,10 @@ foreach ($expected_translations as $locale => [$expected_translation, $expected_
         fwrite(STDERR, sprintf("WordPress could not switch to locale %s.\n", $locale));
         exit(1);
     }
-    unload_textdomain('bluem');
-    $loaded = load_plugin_textdomain('bluem', false, $language_directory);
-    if (!$loaded) {
-        fwrite(STDERR, sprintf("The Bluem textdomain could not be registered for %s.\n", $locale));
-        exit(1);
+    // Exercise the plugin's registered domain. Unloading it here prevents
+    // WordPress from loading the switched locale on the next translation.
+    if (__('Other bank', 'bluem') !== $expected_bank) {
+        WP_CLI::error(sprintf('Unexpected OTHERBANK label for %s.', $locale));
     }
 
     $translation = __('Request created', 'bluem');
