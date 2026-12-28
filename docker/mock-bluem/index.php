@@ -18,6 +18,13 @@ $isMandateStatusRequest = $transactionType === 'SRX';
 $isIdentityRequest = $transactionType === 'ITX';
 $isIdentityStatusRequest = $transactionType === 'ISX';
 $isStatusRequest = $isPaymentStatusRequest || $isMandateStatusRequest || $isIdentityStatusRequest;
+
+// Dedicated local fixture for an ambiguous HTTP 200 eMandate response.
+if ($isMandateRequest && parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) === '/empty-mandate-response') {
+    http_response_code(200);
+    header('Content-Type: application/xml; charset=UTF-8');
+    exit;
+}
 $transactionId = 'ACCEPTANCETX1';
 $entranceCode = 'ACCEPTANCEENTRANCE1';
 $debtorReference = 'ACCEPTANCEORDER1';
