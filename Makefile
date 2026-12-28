@@ -149,6 +149,7 @@ acceptance_e2e_test: playwright_install
 	@export BLUEM_ACCEPTANCE_MOCK_URL=http://mock-bluem:8080/; \
 		docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-prepare-advanced-fixtures.php && \
 		docker compose run --rm wpcli --allow-root rewrite flush --hard && \
+		docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-test-mandate-empty-response.php && \
 		docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-test-mandate-flow.php && \
 		docker compose run --rm wpcli --allow-root eval-file /opt/bluem-scripts/acceptance-test-identity-flow.php
 	@export BLUEM_ACCEPTANCE_MOCK_URL=http://mock-bluem:8080/; \

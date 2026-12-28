@@ -9,6 +9,7 @@ use Bluem\BluemPHP\Responses\ErrorBluemResponse;
 
 include_once __DIR__ . '/Bluem_Payment_Gateway.php';
 
+use Bluem\Wordpress\Observability\BluemSentry;
 use Bluem\Wordpress\Payments\BluemOrderQuery;
 
 class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
@@ -452,9 +453,30 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
         }
 
         if ($response instanceof ErrorBluemResponse) {
-            throw new RuntimeException(
-                esc_html("An error occurred in the payment method. Please contact the webshop owner with this message:  " . $response->error())
+            // The SDK can return an error object without throwing. Do not retry
+            // an ambiguous transaction or expose its raw error to the shopper.
+            $reason = match ($response->Error()) {
+                'Error: Empty response returned' => 'empty_response',
+                'Error: Empty response status returned' => 'empty_response_status',
+                default => 'sdk_error_response',
+            };
+            $diagnostic = 'Bluem eMandate checkout failed: ' . $reason;
+            wc_get_logger()->error($diagnostic, [
+                'source' => 'bluem',
+                'order_id' => $order_id,
+            ]);
+            BluemSentry::captureReport([
+                'service' => 'mandates',
+                'function' => 'mandates_checkout',
+                'status' => 'failure',
+                'message' => $diagnostic,
+            ]);
+            wc_add_notice(
+                esc_html__('An error occurred while processing the mandate. Please contact the website administrator.', 'bluem'),
+                'error'
             );
+
+            return ['result' => 'failure'];
         }
 
         $attrs = $response->EMandateTransactionResponse->attributes();
