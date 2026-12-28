@@ -79,6 +79,9 @@ try {
     $logCount = count(bluem_db_get_logs_for_request($requestId));
     bluem_db_put_request_payload(-1, ['ignored' => true]);
     $assert(count(bluem_db_get_logs_for_request($requestId)) === $logCount, 'A missing payload request must not append logs.');
+    $assert(bluem_db_delete_request_by_id($requestId), 'Request deletion failed.');
+    $assert(bluem_db_get_links_for_request($requestId) === [], 'Deletion left dangling request links.');
+    $assert(bluem_db_get_logs_for_request($requestId) === [], 'Deletion left request logs.');
 } finally {
     // The token also permits cleanup if an incorrect returned insert ID is detected.
     $ids = $wpdb->get_col($wpdb->prepare('SELECT id FROM `' . $wpdb->prefix . 'bluem_requests` WHERE transaction_id = %s', $token));

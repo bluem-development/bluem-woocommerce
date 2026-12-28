@@ -431,15 +431,16 @@ function bluem_db_delete_request_by_id($request_id)
 {
     global $wpdb;
 
-    // date_default_timezone_set('Europe/Amsterdam');
-    // $wpdb->time_zone = 'Europe/Amsterdam';
-
     $wpdb->show_errors();
 
-    $query = $wpdb->delete($wpdb->prefix . 'bluem_requests', ['id' => $request_id]);
-    $query2 = $wpdb->delete($wpdb->prefix . 'bluem_requests_log', ['request_id' => $request_id]);
+    if (!$wpdb->delete($wpdb->prefix . 'bluem_requests', ['id' => $request_id])) {
+        return false;
+    }
 
-    return $query && $query2;
+    $logs = $wpdb->delete($wpdb->prefix . 'bluem_requests_log', ['request_id' => $request_id]);
+    $links = $wpdb->delete($wpdb->prefix . 'bluem_requests_links', ['request_id' => $request_id]);
+
+    return $logs !== false && $links !== false;
 }
 
 function bluem_db_get_request_by_debtor_reference($debtor_reference)
