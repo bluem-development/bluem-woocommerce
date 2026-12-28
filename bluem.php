@@ -2195,12 +2195,20 @@ function bluem_order_requests_metabox_content($order) {
 
     $requests       = [];
     foreach ( $requests_links as $rql ) {
-        $requests[] = bluem_db_get_request_by_id( $rql->request_id );
+        $request = bluem_db_get_request_by_id( $rql->request_id );
+        if ( $request === false ) {
+            echo '<p>';
+            /* translators: %d: Bluem request ID. */
+            printf( esc_html__( 'Linked request #%d could not be loaded.', 'bluem' ), (int) $rql->request_id );
+            echo '</p>';
+            continue;
+        }
+        $requests[] = $request;
     }
 
-    if ( isset( $requests ) && count( $requests ) > 0 ) {
+    if ( $requests ) {
         bluem_render_requests_list( $requests );
-    } else {
+    } elseif ( $requests_links === [] ) {
         esc_html_e( "No requests yet", "bluem" );
     }
 }

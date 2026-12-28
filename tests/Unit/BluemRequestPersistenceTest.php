@@ -18,6 +18,35 @@ final class BluemRequestPersistenceTest extends TestCase
         require dirname(__DIR__) . '/Support/RequestPersistenceBootstrap.php';
     }
 
+    public function testDeletionCleansUpLinksOnlyAfterDeletingTheRequest(): void
+    {
+        $GLOBALS['wpdb'] = $db = new class {
+            public string $prefix = 'test_';
+            public array $deletes = [];
+            public int|false $result = false;
+
+            public function delete($table, $where): int|false
+            {
+                $this->deletes[] = [$table, $where];
+                return $table === 'test_bluem_requests' ? $this->result : 0;
+            }
+
+            public function show_errors() {}
+        };
+
+        self::assertFalse(bluem_db_delete_request_by_id(17));
+        self::assertSame([['test_bluem_requests', ['id' => 17]]], $db->deletes);
+
+        $db->result = 1;
+        $db->deletes = [];
+        self::assertTrue(bluem_db_delete_request_by_id(17));
+        self::assertSame([
+            ['test_bluem_requests', ['id' => 17]],
+            ['test_bluem_requests_log', ['request_id' => 17]],
+            ['test_bluem_requests_links', ['request_id' => 17]],
+        ], $db->deletes);
+    }
+
     #[DataProvider('creationCases')]
     public function testCreationReturnsRequestIdDespiteSubsequentInserts(bool $withOrder, bool $logSucceeds): void
     {

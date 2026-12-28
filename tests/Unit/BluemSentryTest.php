@@ -15,6 +15,12 @@ namespace Unit {
 
     final class BluemSentryTest extends TestCase
     {
+        public function testUnitSuiteDisablesSentryBeforePluginBootstrap(): void
+        {
+            self::assertSame('0', getenv('BLUEM_SENTRY_ENABLED'));
+            self::assertNull((new \ReflectionMethod(BluemSentry::class, 'getDsn'))->invoke(null));
+        }
+
         #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
         #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
         public function testExplicitEnvironmentFlagDisablesSentryInitialization(): void
