@@ -13,6 +13,7 @@ require dirname(__DIR__, 2) . '/gateways/Bluem_Mandates_Payment_Gateway.php';
 
 function __($value, $domain) { return $value; }
 function woocommerce_form_field($key, $args) { $GLOBALS['fields'][$key] = $args; }
+function wc_add_notice($text, $type) { $GLOBALS['mandate_notice'] = [$text, $type]; }
 function wc_get_order($id) { return $GLOBALS['order']; }
 function wc_get_orders($query) { return [$GLOBALS['order']]; }
 function apply_filters($name, $value) { return $value; }

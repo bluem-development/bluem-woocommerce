@@ -22,11 +22,16 @@ final class BluemGreenMandateTest extends TestCase
         $gateway->payment_fields();
         $classic = $GLOBALS['fields']['bluem_mandates_bic']['options'];
         $blocks = array_column($gateway->get_block_payment_method_data()['bics'], 'name', 'id');
-        self::assertSame($classic, $blocks);
+        self::assertSame('', array_key_first($classic), 'A refreshed checkout must not default to ABN AMRO');
+        self::assertSame(['' => 'Select a bank'] + $blocks, $classic);
+        $_POST['bluem_mandates_bic'] = '';
+        self::assertFalse($gateway->validate_fields());
+        self::assertSame(['Please select a bank.', 'error'], $GLOBALS['mandate_notice']);
         self::assertSame('Other bank', $classic['OTHERBANK']);
         foreach (['OTHERBANK', 'BUNQNL2A', 'KNABNL2H', 'FVLBNL22', 'REVOLT21', 'NTSBDEB1', 'ABNANL2A'] as $bic) {
             self::assertArrayHasKey($bic, $classic);
             $_POST['bluem_mandates_bic'] = $bic;
+            self::assertTrue($gateway->validate_fields());
             self::assertSame('success', $gateway->process_payment(12)['result']);
             $xml = end($GLOBALS['mandate_transport']->requests);
             self::assertSame($bic, (string) $xml->EMandateTransactionRequest->DebtorWallet->INCASSOMACHTIGEN->BIC);

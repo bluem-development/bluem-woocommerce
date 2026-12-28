@@ -315,17 +315,19 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
                 'type' => 'select',
                 'required' => true,
                 'label' => esc_html__('Select a bank:', 'bluem'),
-                'options' => $options,
+                // WooCommerce restores a previous selection after refreshing checkout
+                // only when the replacement select has an empty value.
+                'options' => ['' => __('Select a bank', 'bluem')] + $options,
             ], '');
         }
     }
 
-    /**
-     * Payment fields validation
-     * @TODO
-     */
     public function validate_fields()
     {
+        if ($this->_show_fields && isset($_POST['bluem_mandates_bic']) && $_POST['bluem_mandates_bic'] === '') {
+            wc_add_notice(esc_html__('Please select a bank.', 'bluem'), 'error');
+            return false;
+        }
         return true;
     }
 
