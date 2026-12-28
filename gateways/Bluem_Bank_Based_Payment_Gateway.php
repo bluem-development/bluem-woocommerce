@@ -258,7 +258,6 @@ abstract class Bluem_Bank_Based_Payment_Gateway extends Bluem_Payment_Gateway
 
         // temp overrides
         $request->paymentReference = str_replace('-', '', $request->paymentReference);
-        $request->type_identifier  = "createTransaction";
         $request->dueDateTime      = $dueDateTime->format(BLUEM_LOCAL_DATE_FORMAT) . ".000Z";
         $request->debtorReturnURL  = bluem_woocommerce_route_url(
             'wc-api/' . $this->id . '_callback',
