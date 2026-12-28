@@ -45,6 +45,9 @@ function bluem_transaction_notification_email($id) {
 }
 function bluem_woocommerce_create_client($config, $diagnostics = null) {
     if (isset($GLOBALS['mandate_client_exception'])) { throw $GLOBALS['mandate_client_exception']; }
+    if (isset($GLOBALS['mandate_transport'])) {
+        return new \Bluem\BluemPHP\Bluem($config, $GLOBALS['mandate_transport']);
+    }
     return new class {
         public function CreateMandateRequest($debtor, $user, $id) {
             $GLOBALS['mandate_arguments'] = [$debtor, $user, $id];

@@ -2311,12 +2311,12 @@ msgstr ""
 #: gateways/Bluem_iDEAL_Payment_Gateway.php:89
 #: gateways/Bluem_Mandates_Payment_Gateway.php:341
 msgid "Select a bank"
-msgstr ""
+msgstr "Selecteer een bank"
 
 #: gateways/Bluem_iDEAL_Payment_Gateway.php:90
 #: gateways/Bluem_Mandates_Payment_Gateway.php:342
 msgid "Please select a bank."
-msgstr ""
+msgstr "Selecteer een bank."
 
 #: gateways/Bluem_Mandates_Payment_Gateway.php:725
 msgid "No entrance code found for this mandate. Please contact the webshop."
@@ -2337,3 +2337,7 @@ msgstr "Betaling"
 #: bluem-interface.php:428
 msgid "iDIN"
 msgstr ""
+
+#: gateways/Bluem_Mandates_Payment_Gateway.php
+msgid "Other bank"
+msgstr "Andere bank"
