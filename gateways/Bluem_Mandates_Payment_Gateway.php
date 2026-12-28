@@ -306,7 +306,7 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
 
         // Loop through BICS
         foreach ($BICs as $BIC) {
-            $options[$BIC->issuerID] = $BIC->issuerName;
+            $options[$BIC->issuerID] = self::bankLabel($BIC);
         }
 
         // Check for options
@@ -344,6 +344,11 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
         ];
     }
 
+    private static function bankLabel($bic): string
+    {
+        return $bic->issuerID === 'OTHERBANK' ? __('Other bank', 'bluem') : (string) $bic->issuerName;
+    }
+
     private function getBlockBics(string $context): array
     {
         if (null === $this->bluem) {
@@ -359,7 +364,7 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
         return array_values(array_map(static function ($bic): array {
             return [
                 'id' => (string) $bic->issuerID,
-                'name' => (string) $bic->issuerName,
+                'name' => self::bankLabel($bic),
             ];
         }, $bics));
     }
@@ -398,8 +403,6 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
         // improved retrieval of user id:
         $user_id = $order->get_customer_id();
 
-        $settings = get_option('bluem_woocommerce_options');
-
         $check = $this->_checkExistingMandate($order);
 
         if (isset($check['result']) && $check['result'] === "success") {
@@ -426,15 +429,14 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
                 $order_id,
                 $mandate_id
             );
+            if ($bluem_mandates_bic !== '') {
+                $request->selectDebtorWallet($bluem_mandates_bic);
+            }
         } catch (Exception $e) {
             return [
                 'exception' => $e->getMessage(),
                 'result' => 'failure',
             ];
-        }
-
-        if (!empty($bluem_mandates_bic)) {
-            $request->selectDebtorWallet($bluem_mandates_bic);
         }
 
         // allow third parties to add additional data to the request object through this additional action
@@ -479,12 +481,47 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
             return ['result' => 'failure'];
         }
 
-        $attrs = $response->EMandateTransactionResponse->attributes();
-
-        if (!isset($attrs['entranceCode'])) {
-            throw new RuntimeException("An error occurred in reading the transaction response. Please contact the webshop owner");
+        $transaction = $response->EMandateTransactionResponse ?? null;
+        $entranceCode = trim((string) ($transaction['entranceCode'] ?? ''));
+        $transactionURL = trim((string) ($transaction->TransactionURL ?? ''));
+        if ($entranceCode === '' || (string) ($transaction->MandateID ?? '') !== $mandate_id
+            || !filter_var($transactionURL, FILTER_VALIDATE_URL)
+            || !in_array(strtolower((string) parse_url($transactionURL, PHP_URL_SCHEME)), ['https', 'http'], true)) {
+            return ['result' => 'failure'];
         }
-        $entranceCode = $attrs['entranceCode'] . "";
+
+        $raw_request_object = [
+            'entrance_code' => $entranceCode,
+            'transaction_id' => $mandate_id,
+            'transaction_url' => $transactionURL,
+            'user_id' => get_current_user_id(),
+            'timestamp' => gmdate("Y-m-d H:i:s"),
+            'description'
+                => sprintf(
+                    /* translators: %1/$s: order id, %2/$s: user id
+                     */
+                    esc_html__('Mandate request for order %1$s by user %2$s', 'bluem'),
+                    $order_id,
+                    $user_id
+                ),
+            'debtor_reference' => "",
+            'type' => "mandates",
+            'order_id' => $order_id,
+            'payload' => wp_json_encode(
+                [
+                    'environment' => $this->bluem_config->environment,
+                    'order_amount' => $order->get_total(),
+                    'created_mandate_id' => $mandate_id,
+                    'local_instrument_code' => $this->bluem_config->localInstrumentCode,
+                    'issuing_type' => $this->bluem_config->requestType,
+                    'sequence_type' => $this->bluem_config->sequenceType,
+                    'linked_orders' => [$order_id],
+                ]
+            ),
+        ];
+        if (bluem_db_create_request($raw_request_object) <= 0) {
+            return ['result' => 'failure'];
+        }
 
         $order->update_meta_data('bluem_entrancecode', esc_attr($entranceCode));
         $order->update_meta_data('bluem_mandateid', esc_attr($mandate_id));
@@ -498,54 +535,9 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
         $woocommerce->cart->empty_cart();
         $order->update_status('pending', esc_html__('Awaiting Bluem eMandate Signature', 'bluem'));
 
-        if (isset($response->EMandateTransactionResponse->TransactionURL)) {
-
-            // redirect cast to string, for AJAX response handling
-            $transactionURL = ($response->EMandateTransactionResponse->TransactionURL . "");
-
-            // Logging transaction
-            $raw_request_object = [
-                'entrance_code' => $entranceCode,
-                'transaction_id' => $mandate_id,
-                'transaction_url' => $transactionURL,
-                'user_id' => get_current_user_id(),
-                'timestamp' => gmdate("Y-m-d H:i:s"),
-                'description'
-                    => sprintf(
-                        /* translators: %1/$s: order id, %2/$s: user id
-                         */
-                        esc_html__('Mandate request for order %1$s by user %2$s', 'bluem'),
-                        $order_id,
-                        $user_id
-                    ),
-                'debtor_reference' => "",
-                'type' => "mandates",
-                'order_id' => $order_id,
-                'payload' => wp_json_encode(
-                    [
-                        'environment' => $this->bluem_config->environment,
-                        'order_amount' => $order->get_total(),
-                        'created_mandate_id' => $mandate_id,
-                        'local_instrument_code' => $this->bluem_config->localInstrumentCode,
-                        'issuing_type' => $this->bluem_config->requestType,
-                        'sequence_type' => $this->bluem_config->sequenceType,
-                        'linked_orders' => [$order_id],
-                    ]
-                ),
-            ];
-
-            bluem_db_create_request(
-                $raw_request_object
-            );
-
-            return [
-                'result' => 'success',
-                'redirect' => $transactionURL,
-            ];
-        }
-
         return [
-            'result' => 'failure',
+            'result' => 'success',
+            'redirect' => $transactionURL,
         ];
     }
 
@@ -560,97 +552,24 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
             $webhook = $this->bluem->Webhook();
 
             if (($webhook->xmlObject ?? null) !== null) {
-                if (method_exists($webhook, 'getStatus')) {
-                    $webhook_status = $webhook->getStatus();
-                } else {
-                    $webhook_status = null;
-                }
-
-                if (method_exists($webhook, 'getEntranceCode')) {
-                    $entranceCode = $webhook->getEntranceCode();
-                }
-                if (method_exists($webhook, 'getTransactionID')) {
-                    $transactionID = $webhook->getTransactionID();
-                }
-                if (method_exists($webhook, 'getMandateID')) {
-                    $mandateID = $webhook->getMandateID();
-                }
-
-                $order = $this->getOrder($mandateID);
-                if (is_null($order)) {
+                // SDK 2.7.6 omits MaxAmount in getAcceptanceReportArray(). Read the
+                // complete status from the envelope already verified by the SDK.
+                $update = $webhook->xmlObject->EMandateInterface->EMandateStatusUpdate ?? null;
+                $status = $update->EMandateStatus ?? null;
+                $mandateID = (string) ($status->MandateID ?? '');
+                $order = $mandateID !== '' ? $this->getOrder($mandateID) : null;
+                if ($order === null) {
                     http_response_code(404);
                     esc_html_e("Error: No order found", 'bluem');
                     exit;
                 }
-                $order_status = $order->get_status();
-
-                $user_id = $user_id = $order->get_user_id();
-
-                $user_meta = get_user_meta($user_id);
-
-                // Todo: if maxamount comes back from webhook (it should) then it can be accessed here
-                // if (isset($user_meta['bluem_latest_mandate_amount'][0])) {
-                // 	$mandate_amount = $user_meta['bluem_latest_mandate_amount'][0];
-                // } else {
-                // }
-
-                $acceptanceReport = $webhook->getAcceptanceReportArray();
-
-                if (!empty($acceptanceReport['MaxAmount'])) {
-                    $mandate_amount = (float) ($acceptanceReport['MaxAmount'] . "");
-                } else {
-                    $mandate_amount = 0.0;    // mandate amount is not set, so it is unlimited
+                $request = bluem_db_get_request_by_transaction_id_and_type($mandateID, 'mandates');
+                $entrance = $request->entrance_code ?? $order->get_meta('bluem_entrancecode');
+                if (!$entrance || (string) $update['entranceCode'] !== (string) $entrance) {
+                    http_response_code(400);
+                    exit;
                 }
-
-                $settings = get_option('bluem_woocommerce_options');
-
-                if ($settings['localInstrumentCode'] !== "B2B") {
-                    $maxAmountEnabled = true;
-                } else {
-                    $maxAmountEnabled = (isset($settings['maxAmountEnabled']) && $settings['maxAmountEnabled'] === "1");
-                }
-
-                if ($maxAmountEnabled) {
-                    $maxAmountFactor = isset($settings['maxAmountFactor'])
-                        ? (float) ($settings['maxAmountFactor'])
-                        : 1.0;
-
-                    $mandate_successful = false;
-
-                    if ($mandate_amount !== 0.0) {
-                        $order_price = $order->get_total();
-                        $max_order_amount = $order_price * $maxAmountFactor;
-
-                        if ($mandate_amount >= $max_order_amount) {
-                            $mandate_successful = true;
-                        }
-                    }
-                } else {
-                    $mandate_successful = true;
-                }
-
-                if ($webhook_status === "Success") {
-                    if ($order_status === "processing") {
-                        // order is already marked as processing, nothing more is necessary
-                    } elseif ($order_status === "pending" && $mandate_successful) {
-                        $order->update_status(
-                            'processing',
-                            printf(
-                                /* translators: %s: mandate id */
-                                esc_html__('Authorization (Mandate ID %s) was successful and approved; via webhook', 'bluem'),
-                                esc_attr($mandateID)
-                            )
-                        );
-                    }
-                } elseif ($webhook_status === "Cancelled") {
-                    $order->update_status('cancelled', esc_html__('Authorization has been canceled; via webhook', 'bluem'));
-                } elseif ($webhook_status === "Open" || $webhook_status == "Pending") {
-                    // if the webhook is still open or pending, nothing has to be done yet
-                } elseif ($webhook_status === "Expired") {
-                    $order->update_status('failed', esc_html__('Authorization has expired; via webhook', 'bluem'));
-                } else {
-                    $order->update_status('failed', esc_html__('Authorization failed: error or unknown status; via webhook', 'bluem'));
-                }
+                $this->applyMandateWebhook($order, $request, $status);
                 http_response_code(200);
                 echo 'OK';
                 exit;
@@ -663,6 +582,58 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
                 esc_html($e->getMessage())
             );
             exit;
+        }
+    }
+
+    private function applyMandateWebhook($order, $request, SimpleXMLElement $status): void
+    {
+        $code = (string) $status->Status;
+        if (!$order->has_status('pending') || $code === '') {
+            return;
+        }
+        if ($code === 'Success' && !isset($status->AcceptanceReport)) {
+            return;
+        }
+        $this->persistMandateStatus($request, $status);
+        if ($code === 'Success') {
+            $settings = get_option('bluem_woocommerce_options');
+            $amount = trim((string) $status->AcceptanceReport->MaxAmount);
+            $checkAmount = ($settings['localInstrumentCode'] ?? 'CORE') !== 'B2B'
+                || ($settings['maxAmountEnabled'] ?? '') === '1';
+            // As in the browser callback, an absent or zero limit means unlimited.
+            if ($checkAmount && $amount !== '') {
+                $factor = ($settings['maxAmountEnabled'] ?? '') === '1' ? ($settings['maxAmountFactor'] ?? 1) : 1;
+                $required = $order->get_total() * (float) $factor;
+                if (!is_numeric($amount) || ((float) $amount !== 0.0 && (float) $amount < $required)) {
+                    return;
+                }
+            }
+            $order->update_status('processing', sprintf(
+                /* translators: %s: mandate id */
+                esc_html__('Authorization (Mandate ID %s) was successful and approved; via webhook', 'bluem'),
+                esc_attr((string) $status->MandateID)
+            ));
+        } elseif ($code === 'Cancelled') {
+            $order->update_status('cancelled', esc_html__('Authorization has been canceled; via webhook', 'bluem'));
+        } elseif ($code === 'Expired') {
+            $order->update_status('failed', esc_html__('Authorization has expired; via webhook', 'bluem'));
+        } elseif (!in_array($code, ['New', 'Open', 'Pending'], true)) {
+            $order->update_status('failed', esc_html__('Authorization failed: error or unknown status; via webhook', 'bluem'));
+        }
+    }
+
+    private function persistMandateStatus($request, SimpleXMLElement $status): void
+    {
+        if (!$request) {
+            return;
+        }
+        bluem_db_update_request($request->id, ['status' => (string) $status->Status]);
+        if ((string) $status->Status === 'Success' && isset($status->AcceptanceReport)) {
+            $data = ['report' => $status->AcceptanceReport];
+            if (isset($status->PurchaseID)) {
+                $data['purchaseID'] = (string) $status->PurchaseID;
+            }
+            bluem_db_put_request_payload($request->id, $data);
         }
     }
 
@@ -778,7 +749,11 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
             exit;
         }
 
-        if (!$response->Status()) {
+        $status = $response->EMandateStatusUpdate->EMandateStatus ?? null;
+        $statusCode = (string) ($status->Status ?? '');
+        if (!$response->Status() || $statusCode === ''
+            || (string) ($status->MandateID ?? '') !== $mandateID
+            || ($statusCode === 'Success' && !isset($status->AcceptanceReport))) {
             $errormessage = sprintf(
                 /* translators: %s: error message or status returned by Bluem */
                 esc_html__("Error retrieving status: %s. Please contact the webshop and mention this status.", "bluem"),
@@ -795,41 +770,14 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
             exit;
         }
 
-        $statusUpdateObject = $response->EMandateStatusUpdate;
-        $statusCode = $statusUpdateObject->EMandateStatus->Status . "";
-
-        // $request_from_db = bluem_db_get_request_by_transaction_id($mandateID);
-        if ($request_from_db) {
-            // The response is authoritative. Persist it unconditionally so
-            // callback handling cannot leave an otherwise completed mandate
-            // request marked as "created" because of a stale request object.
-            // wpdb treats an unchanged value as a no-op, so repeat callbacks
-            // remain idempotent.
-            bluem_db_update_request(
-                $request_from_db->id,
-                [
-                    'status' => $statusCode,
-                ]
-            );
+        // A signed webhook can finish the order before the shopper returns.
+        if ($order->has_status('completed') || ($order->has_status('processing') && $statusCode !== 'Success')) {
+            $this->bluem_thankyou($order->get_id());
+            return;
         }
+
+        $this->persistMandateStatus($request_from_db, $status);
         if ($statusCode === "Success") {
-            if ($request_from_db && $request_from_db->id !== "") {
-                $new_data = [];
-                if (isset($response->EMandateStatusUpdate->EMandateStatus->PurchaseID)) {
-                    $new_data['purchaseID'] = $response
-                            ->EMandateStatusUpdate->EMandateStatus->PurchaseID . "";
-                }
-                if (isset($response->EMandateStatusUpdate->EMandateStatus->AcceptanceReport)) {
-                    $new_data['report'] = $response
-                        ->EMandateStatusUpdate->EMandateStatus->AcceptanceReport;
-                }
-                if (count($new_data) > 0) {
-                    bluem_db_put_request_payload(
-                        $request_from_db->id,
-                        $new_data
-                    );
-                }
-            }
             $this->validateMandate(
                 $response,
                 $order,
@@ -839,7 +787,7 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
                 $mandateID,
                 $entranceCode
             );
-        } elseif ($statusCode === "Pending") {
+        } elseif ($statusCode === "Pending" && $this->bluem_config->localInstrumentCode === 'B2B') {
             bluem_dialogs_render_prompt(
                 esc_html__("Your mandate is waiting for approval from
                     another signer on behalf of your organization.
@@ -861,7 +809,7 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
             bluem_dialogs_render_prompt(esc_html__("You canceled the mandate signing", 'bluem'));
             // terug naar order pagina om het opnieuw te proberen?
             exit;
-        } elseif ($statusCode === "Open" || $statusCode == "Pending") {
+        } elseif (in_array($statusCode, ['New', 'Open', 'Pending'], true)) {
             bluem_dialogs_render_prompt(esc_html__("The mandate signing has not been confirmed yet. This may take a moment but happens automatically.", 'bluem'));
             // callback pagina beschikbaar houden om het opnieuw te proberen?
             // is simpelweg SITE/wc-api/bluem_callback?mandateID=$mandateID
@@ -929,7 +877,7 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
         $settings = get_option('bluem_woocommerce_options');
         $maxAmountEnabled = (isset($settings['maxAmountEnabled']) && $settings['maxAmountEnabled'] === "1");
         if ($maxAmountEnabled) {
-            $maxAmountFactor = (isset($settings['maxAmountFactor']) ? (float) ($settings['maxAmountFactor']) : false);
+            $maxAmountFactor = (float) ($settings['maxAmountFactor'] ?? 1);
         } else {
             $maxAmountFactor = 1.0;
         }
@@ -1073,15 +1021,17 @@ class Bluem_Mandates_Payment_Gateway extends Bluem_Payment_Gateway
             //                echo "mandaat is succesvol, order kan worden aangepast naar machtiging_goedgekeurd";
             //            }
 
-            $order->update_status(
-                'processing',
-                printf(
-                    /* translators: %1$s: mandate id, %2$s: request id */
-                    esc_html__('Authorization (Mandate ID %1$s, Request ID %2$s) has been obtained and approved', 'bluem'),
-                    esc_attr($mandate_id),
-                    esc_attr($request_id)
-                )
-            );
+            if (!$order->has_status('processing')) {
+                $order->update_status(
+                    'processing',
+                    sprintf(
+                        /* translators: %1$s: mandate id, %2$s: request id */
+                        esc_html__('Authorization (Mandate ID %1$s, Request ID %2$s) has been obtained and approved', 'bluem'),
+                        esc_attr($mandate_id),
+                        esc_attr($request_id)
+                    )
+                );
+            }
 
             bluem_transaction_notification_email(
                 $request_id

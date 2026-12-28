@@ -2337,3 +2337,7 @@ msgstr "Betaling"
 #: bluem-interface.php:428
 msgid "iDIN"
 msgstr ""
+
+#: gateways/Bluem_Mandates_Payment_Gateway.php
+msgid "Other bank"
+msgstr "Andere bank"

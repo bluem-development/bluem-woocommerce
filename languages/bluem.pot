@@ -2249,3 +2249,7 @@ msgstr ""
 #: views/status.php:174
 msgid "WooCommerce error logs"
 msgstr ""
+
+#: gateways/Bluem_Mandates_Payment_Gateway.php
+msgid "Other bank"
+msgstr ""

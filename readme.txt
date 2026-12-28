@@ -48,6 +48,11 @@ eMandates is utilized as a Payment Gateway within WooCommerce. Enable it as a mo
 
 From that moment onwards you can utilize the gateway during checkout.
 
+==== Green Mandate (CORE) ====
+Keep 'Use Bluem Portal' for hosted bank selection. Bluem routes eligible customers to Green Mandate when available for your merchant account. The standalone shortcode also uses hosted selection. No extra shortcode attribute or Green Mandate switch is required.
+
+With 'Select bank method' set to 'Use own checkout', both classic and block checkout list bunq, Knab, Van Lanschot, Revolut, N26 and Other bank (Andere bank) for CORE. ABN AMRO continues to use eMandate. The B2B checkout list remains ABN AMRO, ING and Rabobank.
+
 ==== Mandates shortcode ====
 Activated if Mandates is activated as a module from the Settings > Bluem page.
 
