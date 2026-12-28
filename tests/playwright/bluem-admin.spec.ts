@@ -2,7 +2,11 @@ import { expect, Page, test } from '@playwright/test';
 
 async function login(page: Page) {
   await page.goto('/wp-login.php');
-  await page.locator('input[name="log"]').fill('wordpress');
+  // WordPress focuses the username asynchronously. Wait for it before typing
+  // so the focus change cannot interrupt the password field.
+  const username = page.locator('input[name="log"]');
+  await expect(username).toBeFocused();
+  await username.fill('wordpress');
   await page.locator('input[name="pwd"]').fill('wordpress');
   await page.locator('#wp-submit').click();
   await expect(page.locator('#wpadminbar')).toBeVisible();
