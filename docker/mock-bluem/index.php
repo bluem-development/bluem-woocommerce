@@ -44,8 +44,28 @@ if ($isMandateRequest) {
 }
 
 if ($isIdentityRequest) {
-    $transactionId = 'ACCEPTANCEIDINTX1';
-    $entranceCode = 'ACCEPTANCEIDINENTRANCE1';
+    $transactionId = bin2hex(random_bytes(16));
+    $entranceCode = bin2hex(random_bytes(12));
+    $request = simplexml_load_string(substr($requestBody, strlen('xmlRequest=')))->IdentityTransactionRequest;
+    $debtorReference = htmlspecialchars((string) $request->DebtorReference, ENT_XML1);
+    $return = (string) $request->DebtorReturnURL;
+    if (parse_url($return, PHP_URL_HOST) !== 'localhost') {
+        http_response_code(400);
+        exit;
+    }
+    $categories = $request->RequestCategory;
+    $age = $categories->AgeCheckRequest;
+    $portal = getenv('BLUEM_TEST_PORTAL') ?: 'https://mock-bluem.invalid';
+    file_put_contents("/tmp/identity-$transactionId.json", json_encode([
+        'return' => $return,
+        'age' => (string) $age['action'] === 'request' ? (int) $age['ageOrOlder'] : null,
+        'birth' => (string) $categories->BirthDateRequest['action'] === 'request',
+        'customer' => (string) $categories->CustomerIDRequest['action'] === 'request',
+        'name' => (string) $categories->NameRequest['action'] === 'request',
+        'outcome' => 'Open',
+        'provider' => 'INGBNL2A',
+        'entrance' => $entranceCode,
+    ]));
 }
 
 header('Content-Type: application/xml; charset=UTF-8');
@@ -94,17 +114,50 @@ XML;
 }
 
 if ($isIdentityStatusRequest) {
+    if (!preg_match('/^[a-f0-9]{32}$/D', $transactionId) || !is_file("/tmp/identity-$transactionId.json")) {
+        http_response_code(404);
+        exit;
+    }
+    $fixture = json_decode(file_get_contents("/tmp/identity-$transactionId.json"), true);
+    $outcome = $fixture['outcome'];
+    if ($outcome === 'Malformed') {
+        exit('<IdentityInterface>');
+    }
+    $status = in_array($outcome, ['Underage', 'Missing', 'Mismatch'], true) ? 'Success' : $outcome;
+    $entranceCode = $fixture['entrance'];
+    $authority = $fixture['provider'];
+    $now = gmdate('Y-m-d\TH:i:s.000\Z');
+    $report = '';
+    if ($status === 'Success' && $outcome !== 'Missing') {
+        $report = "<IdentityReport><DateTime>$now</DateTime>";
+        if ($fixture['customer']) {
+            $report .= '<CustomerIDResponse>TestCustomer</CustomerIDResponse>';
+        }
+        if ($fixture['name']) {
+            $report .= '<NameResponse><LegalLastName>Example</LegalLastName></NameResponse>';
+        }
+        if ($fixture['birth']) {
+            $birth = $outcome === 'Underage' ? gmdate('Y-m-d') : '1980-01-01';
+            $report .= "<BirthDateResponse>$birth</BirthDateResponse>";
+        }
+        if ($fixture['age']) {
+            $passed = $outcome === 'Underage' ? 'false' : 'true';
+            $report .= sprintf('<AgeCheckResponse ageOrOlder="%d">%s</AgeCheckResponse>', $fixture['age'], $passed);
+        }
+        $report .= '</IdentityReport>';
+    }
+    if ($outcome === 'Mismatch') {
+        $transactionId = 'OtherTransaction';
+    }
     echo <<<XML
 <?xml version="1.0" encoding="UTF-8"?>
-<IdentityInterface createDateTime="2026-08-03T00:00:00Z" messageCount="1" mode="direct" senderID="acceptance" type="StatusUpdate" version="1.0">
-    <IdentityStatusUpdate entranceCode="ACCEPTANCEIDINENTRANCE1">
-        <AuthenticationAuthorityID>ACCEPTANCEAUTHORITY1</AuthenticationAuthorityID>
-        <Status>Success</Status>
-        <IdentityReport>
-            <ReportStatus>Verified</ReportStatus>
-            <CustomerName>Bluem Acceptance</CustomerName>
-            <AgeCheckResponse>Passed</AgeCheckResponse>
-        </IdentityReport>
+<IdentityInterface createDateTime="{$now}" messageCount="1" mode="direct" senderID="S0001" type="StatusUpdate" version="1.0">
+    <IdentityStatusUpdate entranceCode="{$entranceCode}">
+        <CreationDateTime>{$now}</CreationDateTime>
+        <TransactionID>{$transactionId}</TransactionID>
+        <Status>{$status}</Status>
+        <AuthenticationAuthorityID>{$authority}</AuthenticationAuthorityID>
+        {$report}
     </IdentityStatusUpdate>
 </IdentityInterface>
 XML;
@@ -128,11 +181,11 @@ XML;
 if ($isIdentityRequest) {
     echo <<<XML
 <?xml version="1.0" encoding="UTF-8"?>
-<IdentityInterface createDateTime="2026-08-03T00:00:00Z" messageCount="1" mode="direct" senderID="acceptance" type="TransactionRequest" version="1.0">
+<IdentityInterface createDateTime="2026-08-03T00:00:00.000Z" messageCount="1" mode="direct" senderID="S0001" type="TransactionResponse" version="1.0">
     <IdentityTransactionResponse entranceCode="{$entranceCode}">
-        <TransactionURL>https://mock-bluem.invalid/identity/transaction/{$transactionId}</TransactionURL>
+        <DebtorReference>{$debtorReference}</DebtorReference>
         <TransactionID>{$transactionId}</TransactionID>
-        <DebtorReference>ACCEPTANCEIDENTITY1</DebtorReference>
+        <TransactionURL>{$portal}/identity.php?id={$transactionId}</TransactionURL>
     </IdentityTransactionResponse>
 </IdentityInterface>
 XML;

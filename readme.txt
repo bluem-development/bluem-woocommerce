@@ -83,7 +83,13 @@ ePayments is utilized as a Payment Gateway within WooCommerce. Enable it as a mo
 
 From that moment onwards you can utilize the gateway during checkout.
 
-The Bluem ePayment and eMandate gateways support both WooCommerce's classic checkout and the Cart and Checkout Blocks checkout. The iDIN checkout verification flow still requires the classic checkout.
+The Bluem ePayment and eMandate gateways support both WooCommerce's classic checkout and the Cart and Checkout Blocks checkout. Identity checks run at classic checkout and in the Checkout block.
+
+= Can customers use itsme? =
+
+Enable the iDIN module and enter the identity BrandID supplied by Bluem. The plugin sends the customer to Bluem without selecting a bank. Confirm with Bluem that itsme is enabled and offered for your brand, country and requested attributes. There is no separate itsme switch or guaranteed provider list. Disable the Netherlands-only IP filter if checks must also cover other countries.
+
+Choose age-only, full identification, or full identification with a minimum age. Age-only checks require a positive response for your configured threshold. SDK 2.7.7 requests 18 even for another age. For a different threshold, consult Bluem before rollout. Full verification with an age limit uses the birth date and requires permission to request it. Previous verifications without the applicable scenario and threshold need to be repeated. Keep the same browser session until you return to the shop.
 
 === Identity ===
 

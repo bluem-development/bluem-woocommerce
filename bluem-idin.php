@@ -8,6 +8,9 @@ use Bluem\BluemPHP\Bluem;
 use Bluem\BluemPHP\Exceptions\InvalidBluemConfigurationException;
 use Bluem\BluemPHP\Helpers\BluemIdentityCategoryList;
 use Bluem\Wordpress\Identity\BluemAgeCalculator;
+use Bluem\Wordpress\Identity\BluemIdentityVerification;
+use Bluem\BluemPHP\Responses\IdentityStatusBluemResponse;
+use Automattic\WooCommerce\StoreApi\Exceptions\RouteException;
 use Bluem\Wordpress\Settings\BluemIdentitySettings;
 
 /**
@@ -65,7 +68,7 @@ function bluem_woocommerce_get_idin_options(): array
             'key' => 'IDINBrandID',
             'title' => 'bluem_IDINBrandID',
             'name' => 'IDIN BrandId',
-            'description' => '',
+            'description' => esc_html__('Bluem controls the methods available for this brand. Confirm itsme availability with Bluem. The Netherlands IP filter excludes customers outside the Netherlands.', 'bluem'),
             'default' => '',
         ],
         'idin_scenario_active' => [
@@ -463,7 +466,7 @@ function bluem_woocommerce_idin_settings_section(): void
     <div class="notice notice-info inline" style="padding:10px;">
         <p>
             <strong><?php esc_html_e('Using a custom checkout or request form?', 'bluem'); ?></strong>
-            <?php esc_html_e('Automatic iDIN checkout prompts are added only to the classic WooCommerce checkout. Custom forms and checkout templates must render the shortcode above, or integrate the iDIN flow in custom code.', 'bluem'); ?>
+            <?php esc_html_e('Classic checkout and the Checkout block include an identity prompt. For custom forms, use the shortcode above.', 'bluem'); ?>
         </p>
     </div>
     <p>
@@ -849,44 +852,8 @@ function bluem_idin_form(): string
 
     $html = '';
 
-    $validated = false;
-
-    $storage = bluem_db_get_storage();
-
-    if (is_user_logged_in()) {
-        $validated = get_user_meta(get_current_user_id(), 'bluem_idin_validated', true) == '1';
-    } else {
-        if (isset($storage['bluem_idin_validated']) && $storage['bluem_idin_validated'] === true) {
-            $validated = true;
-        }
-        // @todo: handle $storage['bluem_idin_report_agecheckresponse'] if necessary
-    }
-
-    if ($validated) {
-        if (isset($bluem_config->IDINSuccessMessage)) {
-            $html .= '<p>' . $bluem_config->IDINSuccessMessage . '</p>';
-        } else {
-            $html .= sprintf('<p>%s</p>', esc_html__('Your identification request has been received. Thank you.', 'bluem'));
-        }
-
-        // $html.= "You have completed the identification procedure before. Thank you<br>";
-        // $results = bluem_idin_retrieve_results();
-        // $html.= "<pre>";
-        // foreach ($results as $k => $v) {
-        // if (!is_object($v)) {
-        // $html.= "$k: $v";
-        // } else {
-        // foreach ($v as $vk => $vv) {
-        // $html.= "\t$vk: $vv";
-        // $html.="<BR>";
-        // }
-        // }
-        // $html.="<BR>";
-        // }
-        // // var_dump($results);
-        // $html.= "</pre>";
-        // return;
-        return $html;
+    if (bluem_idin_user_validated()) {
+        return '<p>' . ($bluem_config->IDINSuccessMessage ?? esc_html__('Your identification request has been received. Thank you.', 'bluem')) . '</p>';
     }
 
     if (isset($_GET['result']) && sanitize_text_field(wp_unslash($_GET['result'])) === 'false') {
@@ -898,23 +865,12 @@ function bluem_idin_form(): string
             $html .= sprintf('<p>%s</p>', esc_html__('An error occurred. Your request has been canceled.', 'bluem'));
         }
 
-        if (!empty($storage['bluem_idin_transaction_url'])) {
-            $retryURL = $storage['bluem_idin_transaction_url'];
-            $html .= sprintf(
-                "<p><a href='$retryURL' target='_self' alt='try again' class='button'>
-%s</a></p>",
-                esc_html__('Try again', 'bluem')
-            );
-        }
         $html .= '</div>';
-    } else {
-        $html .= esc_html__('You have not completed the identification procedure yet.', 'bluem') . '<br>';
-        $html .= '<form action="' . esc_url( bluem_woocommerce_route_url('bluem-woocommerce/idin_execute') ) . '" method="post">';
-        // @todo add custom fields
-        $html .= '<p>';
-        $html .= '<p><input type="submit" name="bluem_idin_submitted" class="bluem-woocommerce-button bluem-woocommerce-button-idin" value="' . esc_html__('Identify', 'bluem') . '.."></p>';
-        $html .= '</form>';
     }
+    $html .= esc_html__('You have not completed the identification procedure yet.', 'bluem') . '<br>';
+    $html .= '<form action="' . esc_url(bluem_woocommerce_route_url('bluem-woocommerce/idin_execute')) . '" method="post">';
+    $html .= '<p><input type="submit" name="bluem_idin_submitted" class="bluem-woocommerce-button bluem-woocommerce-button-idin" value="' . esc_attr__('Identify', 'bluem') . '"></p>';
+    $html .= '</form>';
     return $html;
 }
 
@@ -939,344 +895,89 @@ function bluem_idin_shortcode_idin_execute(): void
 }
 
 /**
- * This function is executed at a callback GET request with a given mandateId. This is then, together with the entranceCode in user or Bluem session storage, sent for a SUD to the Bluem API.
+ * Only a status lookup for the current browser or account can authorize checkout.
  */
 function bluem_idin_shortcode_callback(): void
 {
-    $bluem_config = bluem_woocommerce_get_config();
+    $config = bluem_woocommerce_get_config();
+    $config->brandID = $config->IDINBrandID ?? $config->brandID ?? '';
+    $goto = bluem_get_idin_shortcode_callback_url($config);
+    $user = get_current_user_id();
+    $storage = bluem_db_get_storage();
+    $transaction = $user ? get_user_meta($user, 'bluem_idin_transaction_id', true) : ($storage['bluem_idin_transaction_id'] ?? '');
+    $entrance = $user ? get_user_meta($user, 'bluem_idin_entrance_code', true) : ($storage['bluem_idin_entrance_code'] ?? '');
+    $request = $transaction && $entrance
+        ? bluem_db_get_request_by_transaction_id_and_entrance_code($transaction, $entrance)
+        : false;
 
-    // fallback until this is corrected in bluem-php
-    $bluem_config->brandID = $bluem_config->IDINBrandID ?? $bluem_config->brandID ?? '';
-
-    try {
-        $bluem = bluem_woocommerce_create_client($bluem_config);
-    } catch (Exception $e) {
-        return;
-        // @todo: deal with incorrectly configured Bluem here
-    }
-
-    $request_by_debtor_ref = false;
-
-    if (isset($_GET['debtorReference']) && $_GET['debtorReference'] !== '') {
-        $debtorReference = sanitize_text_field(wp_unslash($_GET['debtorReference']));
-        $request_by_debtor_ref = bluem_db_get_request_by_debtor_reference($debtorReference);
-    }
-
-    if (is_user_logged_in()) {
-        $entranceCode = get_user_meta(get_current_user_id(), 'bluem_idin_entrance_code', true);
-        $transactionID = get_user_meta(get_current_user_id(), 'bluem_idin_transaction_id', true);
-        $transactionURL = get_user_meta(get_current_user_id(), 'bluem_idin_transaction_url', true);
-    } else {
-        $storage = bluem_db_get_storage();
-
-        if (!empty($storage['bluem_idin_entrance_code'])) {
-            $entranceCode = $storage['bluem_idin_entrance_code'];
-        } elseif ($request_by_debtor_ref !== false
-            && isset($request_by_debtor_ref->entrance_code)
-            && $request_by_debtor_ref->entrance_code !== ''
-        ) {
-
-            $entranceCode = $request_by_debtor_ref->entrance_code;
-        } else {
-            $errormessage = esc_html__(
-                'Error: bluem_idin_entrance_code from the user or Bluem session storage is missing.
-                This is required before you can complete an identification.
-                Go back to the store and try again.',
-                'bluem'
-            );
-
-            bluem_error_report_email(
-                [
-                    'service' => 'idin',
-                    'function' => 'shortcode_callback',
-                    'message' => $errormessage,
-                ]
-            );
-            bluem_dialogs_render_prompt($errormessage);
-            exit;
-        }
-
-        if (!empty($storage['bluem_idin_transaction_id'])) {
-            $transactionID = $storage['bluem_idin_transaction_id'];
-        } elseif ($request_by_debtor_ref !== false
-            && isset($request_by_debtor_ref->transaction_id)
-            && $request_by_debtor_ref->transaction_id !== ''
-        ) {
-
-            $transactionID = $request_by_debtor_ref->transaction_id;
-        } else {
-            $errormessage = esc_html__('Error: bluem_idin_transaction_id from the user or Bluem session storage is missing. This is required before you can complete an identification. Go back to the store and try again.', 'bluem');
-            bluem_error_report_email(
-                [
-                    'service' => 'idin',
-                    'function' => 'shortcode_callback',
-                    'message' => $errormessage,
-                ]
-            );
-            bluem_dialogs_render_prompt($errormessage);
-            exit;
-        }
-    }
-
-    $statusResponse = null;
-
-    try {
-        $statusResponse = $bluem->IdentityStatus(
-            $transactionID,
-            $entranceCode
-        );
-    } catch (Exception $e) {
-        // @todo: deal with Exception here
-    }
-
-    if (!$statusResponse || !$statusResponse->ReceivedResponse()) {
-        $errormessage = sprintf(
-            /* translators: %1$s: transaction ID %2$s: entranceCode */
-            esc_html__('Error: could not find request with %1$s and entranceCode %2$s', 'bluem'),
-            $transactionID,
-            $entranceCode
-        );
-        bluem_error_report_email(
-            [
-                'service' => 'idin',
-                'function' => 'shortcode_callback',
-                'message' => esc_html($errormessage),
-            ]
-        );
-        bluem_dialogs_render_prompt($errormessage);
+    if (!$request || $request->type !== 'identity' || (int) $request->user_id !== $user
+        || (isset($_GET['debtorReference']) && wp_unslash($_GET['debtorReference']) !== (string) $request->debtor_reference)
+    ) {
+        wp_safe_redirect(add_query_arg('result', 'false', $goto));
         exit;
     }
 
-    $statusCode = ($statusResponse->GetStatusCode());
-
-    $request_from_db = bluem_db_get_request_by_transaction_id($transactionID);
-
-    if ($request_from_db->status !== $statusCode) {
-        bluem_db_update_request(
-            $request_from_db->id,
-            [
-                'status' => $statusCode,
-            ]
-        );
+    $payload = json_decode($request->payload ?: '{}', true) ?: [];
+    $status = 'Invalid';
+    $report = null;
+    try {
+        $response = bluem_woocommerce_create_client($config)->IdentityStatus($transaction, $entrance);
+        if ($response instanceof IdentityStatusBluemResponse && $response->ReceivedResponse()
+            && count($response->IdentityStatusUpdate) === 1
+            && count($response->IdentityStatusUpdate->TransactionID) === 1
+            && count($response->IdentityStatusUpdate->Status) === 1
+            && count($response->IdentityStatusUpdate->IdentityReport) <= 1
+            && $response->GetEntranceCode() === $entrance
+            && (string) $response->IdentityStatusUpdate->TransactionID === $transaction
+            && !isset($response->IdentityStatusUpdate->Error)
+        ) {
+            $status = $response->GetStatusCode();
+            if ($status === 'Success') {
+                $report = $response->GetIdentityReport();
+            }
+        }
+    } catch (Throwable $exception) {
+        $status = 'Invalid';
     }
 
-    if (is_user_logged_in()) {
-        update_user_meta(
-            get_current_user_id(),
-            'bluem_idin_validated',
-            false
-        );
+    $scenario = bluem_idin_get_verification_scenario();
+    $minimum = (int) bluem_idin_get_min_age();
+    $accepted = $status === 'Success' && BluemIdentityVerification::accepts($report, $scenario, $minimum);
+    if ($status === 'Success' && !$report) {
+        $status = 'Invalid';
+    }
+    $payload['report'] = $report;
+    bluem_db_update_request($request->id, ['status' => $status, 'payload' => wp_json_encode($payload)]);
+    $values = [
+        'bluem_idin_results' => wp_json_encode($report),
+        'bluem_idin_report_agecheckresponse' => $accepted && in_array($scenario, [1, 3], true) ? 'true' : 'false',
+        'bluem_idin_report_customeridresponse' => (string) ($report->CustomerIDResponse ?? ''),
+        'bluem_idin_report_last_verification_timestamp' => (string) ($report->DateTime ?? ''),
+        'bluem_idin_report_birthdate' => (string) ($report->BirthDateResponse ?? ''),
+        'bluem_idin_report_telephone' => (string) ($report->TelephoneResponse1 ?? $report->TelephoneResponse ?? ''),
+        'bluem_idin_report_email' => (string) ($report->EmailResponse ?? ''),
+        'bluem_idin_scenario' => $scenario,
+        'bluem_idin_minimum' => $minimum,
+        'bluem_idin_validated' => $accepted,
+    ];
+    if ($user) {
+        foreach ($values as $key => $value) {
+            update_user_meta($user, $key, wp_slash($value));
+        }
     } else {
-        bluem_db_insert_storage(
-            [
-                'bluem_idin_validated' => false,
-            ]
-        );
+        bluem_db_insert_storage($values);
     }
 
-    /**
-     * Determining the right callback.
-     */
-    $goto = bluem_get_idin_shortcode_callback_url($bluem_config);
-
-    switch ($statusCode) {
-        case 'Success': // in case of success...
-            // ..retrieve a report that contains the information based on the request type:
-            $identityReport = $statusResponse->GetIdentityReport();
-
-            if (is_user_logged_in()) {
-                update_user_meta(get_current_user_id(), 'bluem_idin_results', wp_json_encode($identityReport));
-                update_user_meta(get_current_user_id(), 'bluem_idin_validated', true);
-            } else {
-                try {
-                    bluem_db_insert_storage(
-                        [
-                            'bluem_idin_validated' => true,
-                            'bluem_idin_results' => wp_json_encode($identityReport),
-                        ]
-                    );
-                } catch (Exception $e) {
-                    // not inserted.
-                }
-            }
-
-            // update an age check response field if that sccenario is active.
-            $verification_scenario = bluem_idin_get_verification_scenario();
-
-            if (isset($identityReport->AgeCheckResponse) && $verification_scenario === 1
-            ) {
-                $agecheckresponse = $identityReport->AgeCheckResponse . '';
-                if (is_user_logged_in()) {
-                    update_user_meta(get_current_user_id(), 'bluem_idin_report_agecheckresponse', $agecheckresponse);
-                } else {
-                    bluem_db_insert_storage(
-                        [
-                            'bluem_idin_report_agecheckresponse' => $agecheckresponse,
-                        ]
-                    );
-                }
-            }
-            if (isset($identityReport->CustomerIDResponse)) {
-                $customeridresponse = $identityReport->CustomerIDResponse . '';
-                if (is_user_logged_in()) {
-                    update_user_meta(get_current_user_id(), 'bluem_idin_report_customeridresponse', $customeridresponse);
-                } else {
-                    bluem_db_insert_storage(
-                        [
-                            'bluem_idin_report_customeridresponse' => $customeridresponse,
-                        ]
-                    );
-                }
-            }
-            if (isset($identityReport->DateTime)) {
-                $datetime = $identityReport->DateTime . '';
-                if (is_user_logged_in()) {
-                    update_user_meta(get_current_user_id(), 'bluem_idin_report_last_verification_timestamp', $datetime);
-                } else {
-                    bluem_db_insert_storage(
-                        [
-                            'bluem_idin_report_last_verification_timestamp' => $datetime,
-                        ]
-                    );
-                }
-            }
-
-            if (isset($identityReport->BirthdateResponse)) {
-                $birthdate = $identityReport->BirthdateResponse . '';
-                if (is_user_logged_in()) {
-                    update_user_meta(
-                        get_current_user_id(),
-                        'bluem_idin_report_birthdate',
-                        $birthdate
-                    );
-                } else {
-                    bluem_db_insert_storage(
-                        [
-                            'bluem_idin_report_birthdate' => $birthdate,
-                        ]
-                    );
-                }
-            }
-            if (isset($identityReport->TelephoneResponse)) {
-                $telephone = $identityReport->TelephoneResponse . '';
-                if (is_user_logged_in()) {
-                    update_user_meta(
-                        get_current_user_id(),
-                        'bluem_idin_report_telephone',
-                        $telephone
-                    );
-                }
-            }
-            if (isset($identityReport->EmailResponse)) {
-                $email = $identityReport->EmailResponse . '';
-                if (is_user_logged_in()) {
-                    update_user_meta(
-                        get_current_user_id(),
-                        'bluem_idin_report_email',
-                        $email
-                    );
-                }
-            }
-
-            $min_age = bluem_idin_get_min_age();
-
-            if ($verification_scenario === 3
-                && isset($identityReport->BirthDateResponse)
-            ) {
-                $user_age = bluem_idin_get_age_based_on_date(
-                    $identityReport->BirthDateResponse
-                );
-
-                if ($user_age >= $min_age) {
-                    if (is_user_logged_in()) {
-                        update_user_meta(
-                            get_current_user_id(),
-                            'bluem_idin_report_agecheckresponse',
-                            'true'
-                        );
-                    } else {
-                        bluem_db_insert_storage(
-                            [
-                                'bluem_idin_report_agecheckresponse' => true,
-                            ]
-                        );
-                    }
-                }
-            }
-
-            if (isset($request_from_db) && $request_from_db !== false) {
-                if ($request_from_db->payload !== '') {
-                    try {
-                        $oldPayload = json_decode($request_from_db->payload);
-                    } catch (Throwable $th) {
-                        $oldPayload = new Stdclass();
-                    }
-                } else {
-                    $oldPayload = new Stdclass();
-                }
-                $oldPayload->report = $identityReport;
-
-                bluem_db_update_request(
-                    $request_from_db->id,
-                    [
-                        'status' => $statusCode,
-                        'payload' => wp_json_encode($oldPayload),
-                    ]
-                );
-            }
-
-            bluem_transaction_notification_email(
-                $request_from_db->id
-            );
-
-            wp_safe_redirect($goto);
-            exit;
-        case 'Processing':
-        case 'Pending':
-            // @todo: improve this flow
-
-            // @todo: improve this flow
-            // do something when the request is still processing (for example tell the user to come back later to this page)
-            break;
-        case 'Cancelled':
-            // @todo: improve this flow
-            // do something when the request has been canceled by the user
-            break;
-        case 'Open':
-            // @todo: improve this flow
-            // do something when the request has not yet been completed by the user, redirecting to the transactionURL again
-            break;
-        case 'Expired':
-            // @todo: improve this flow
-            // do something when the request has expired
-            break;
-        case 'New':
-            // @todo: improve this flow
-            // do something when the request is still new
-            break;
-        default:
-            // unexpected status returned, show an error
-            break;
-    }
-
-    bluem_transaction_notification_email(
-        $request_from_db->id
-    );
-
-    wp_safe_redirect(location: sprintf('%s?result=false&status=%s', $goto, $statusCode));
+    bluem_transaction_notification_email($request->id);
+    wp_safe_redirect($accepted ? $goto : add_query_arg(['result' => 'false', 'status' => $status], $goto));
     exit;
 }
 
-/**
- * Determine the Callback URL for the iDIN shortcode flow
- * @param Stdclass $bluem_config
- *
- * @return string
- */
 function bluem_get_idin_shortcode_callback_url(Stdclass $bluem_config): string
 {
 
-    if (str_contains(sanitize_url(wp_unslash($_SERVER['REQUEST_URI'])), 'bluem-woocommerce/idin_shortcode_callback/go_to_cart')) {
+    if (function_exists('wc_get_checkout_url') && (($_GET['redirect_to_checkout'] ?? '') === 'true'
+        || str_contains($_SERVER['REQUEST_URI'] ?? '', 'idin_shortcode_callback/go_to_cart'))) {
         return wc_get_checkout_url();
     } elseif (! empty($bluem_config->IDINPageURL)) {
         $callbackUrl = (string) $bluem_config->IDINPageURL;
@@ -1505,7 +1206,7 @@ add_action('edit_user_profile_update', 'bluem_woocommerce_idin_save_extra_profil
 
 function bluem_woocommerce_idin_save_extra_profile_fields($user_id): bool
 {
-    if (!current_user_can('edit_user', $user_id)) {
+    if (!current_user_can('manage_options') || !current_user_can('edit_user', $user_id)) {
         return false;
     }
 
@@ -1582,11 +1283,9 @@ function bluem_idin_retrieve_results()
 /**
  * Check if validation is needed
  */
-function bluem_idin_validation_needed(): bool
+function bluem_idin_validation_needed($order = null): bool
 {
     global $current_user;
-
-    $age_verification_needed = bluem_checkout_age_verification_needed();
 
     $options = get_option('bluem_woocommerce_options');
 
@@ -1600,33 +1299,16 @@ function bluem_idin_validation_needed(): bool
 
     $bluem_config = bluem_woocommerce_get_config();
 
-    $bluem_config->brandID = $bluem_config->IDINBrandID ?? $bluem_config->brandID ?? '';
-
-    if (empty($bluem_config->brandID)) {
+    if (($options['idin_woocommerce_age_verification'] ?? '') === '1' && !bluem_checkout_age_verification_needed($order)) {
         return false;
     }
 
-    try {
-    $bluem = bluem_woocommerce_create_client($bluem_config);
-    } catch (Exception $e) {
-        // @todo: deal with non-configured bluem brandID, or assert that is has been configured on a higher level
-        return false;
-    }
-
-    // Check if IP filtering is enabled
     if ($idin_enable_ip_country_filtering) {
-        // override international IP's - don't validate idin when not NL
-        if (!$bluem->VerifyIPIsNetherlands()) {
-            return false;
-        }
-    }
-
-    /**
-     * Check if age verification is needed.
-     */
-    if (isset($options['idin_woocommerce_age_verification']) && $options['idin_woocommerce_age_verification'] === '1') {
-        if (bluem_is_woocommerce_activated() && !$age_verification_needed) {
-            return false;
+        $bluem_config->brandID = $bluem_config->IDINBrandID ?? $bluem_config->brandID ?? '';
+        try {
+            return bluem_woocommerce_create_client($bluem_config)->VerifyIPIsNetherlands();
+        } catch (Throwable $exception) {
+            return true;
         }
     }
 
@@ -1638,18 +1320,20 @@ function bluem_idin_validation_needed(): bool
  */
 function bluem_idin_user_validated(): bool
 {
-    global $current_user;
-
-    $storage = bluem_db_get_storage();
-
-    if (is_user_logged_in()) {
-        return get_user_meta(get_current_user_id(), 'bluem_idin_validated', true) == '1';
+    $user = get_current_user_id();
+    $storage = $user ? [] : bluem_db_get_storage();
+    $read = static fn ($key) => $user ? get_user_meta($user, $key, true) : ($storage[$key] ?? null);
+    $scenario = bluem_idin_get_verification_scenario();
+    if (!$read('bluem_idin_validated')) {
+        return false;
     }
-    // or as a guest:
-    if (isset($storage['bluem_idin_validated']) && $storage['bluem_idin_validated'] === true) {
+    if ($scenario === 0) {
         return true;
     }
-    return false;
+
+    return (int) $read('bluem_idin_scenario') === $scenario
+        && ($scenario === 2 || ((int) $read('bluem_idin_minimum') === (int) bluem_idin_get_min_age()
+            && $read('bluem_idin_report_agecheckresponse') === 'true'));
 }
 
 function bluem_get_IDINDescription_tags(): array
@@ -1700,6 +1384,10 @@ function bluem_idin_execute($callback = null, $redirect = true, $redirect_page =
 
     $bluem_config = bluem_woocommerce_get_config();
 
+    if (!is_user_logged_in() && !empty($bluem_config->IDINShortcodeOnlyAfterLogin) && (!$redirect_page || !bluem_idin_get_verification_scenario())) {
+        wp_die(esc_html__('Please log in to verify your identity.', 'bluem'));
+    }
+
     if (isset($bluem_config->IDINDescription)) {
         $description = bluem_parse_IDINDescription($bluem_config->IDINDescription);
     } else {
@@ -1709,11 +1397,14 @@ function bluem_idin_execute($callback = null, $redirect = true, $redirect_page =
     if (is_user_logged_in()) {
         $debtorReference = $current_user->ID;
     } else {
-        $debtorReference = 'guest' . gmdate('Ymdhisu');
+        $debtorReference = 'guest' . bin2hex(random_bytes(12));
     }
 
     // fallback until this is corrected in bluem-php
     $bluem_config->brandID = $bluem_config->IDINBrandID;
+    if (bluem_idin_get_verification_scenario() === 1) {
+        $bluem_config->minAge = (int) bluem_idin_get_min_age();
+    }
 
     try {
         $bluem = bluem_woocommerce_create_client($bluem_config);
@@ -1744,10 +1435,13 @@ function bluem_idin_execute($callback = null, $redirect = true, $redirect_page =
 
     if (is_null($callback)) {
         $callback = bluem_woocommerce_route_url('bluem-woocommerce/idin_shortcode_callback');
+        if (bluem_is_permalinks_enabled()) {
+            $callback = user_trailingslashit($callback);
+        }
     }
 
     if ($redirect_page !== false) {
-        $callback .= '/go_to_cart';
+        $callback = add_query_arg('redirect_to_checkout', 'true', $callback);
     }
 
     // To create AND perform a request:
@@ -1767,13 +1461,20 @@ function bluem_idin_execute($callback = null, $redirect = true, $redirect_page =
     try {
         $response = $bluem->PerformRequest($request);
 
-        if ($response->ReceivedResponse() && $response->Status() === true && !isset($response->IdentityTransactionResponse->Error)) {
+        if ($response instanceof \Bluem\BluemPHP\Responses\IdentityTransactionBluemResponse
+            && $response->ReceivedResponse() && !isset($response->IdentityTransactionResponse->Error)
+        ) {
 
             $entranceCode = $response->GetEntranceCode();
             $transactionID = $response->GetTransactionID();
             $transactionURL = $response->GetTransactionURL();
 
-            bluem_db_create_request(
+            if (!$transactionID || !$entranceCode || !filter_var($transactionURL, FILTER_VALIDATE_URL)
+                || !in_array(wp_parse_url($transactionURL, PHP_URL_SCHEME), ['http', 'https'], true)
+            ) {
+                throw new RuntimeException(__('General error', 'bluem'));
+            }
+            $requestId = bluem_db_create_request(
                 [
                     'entrance_code' => $entranceCode,
                     'transaction_id' => $transactionID,
@@ -1792,8 +1493,12 @@ function bluem_idin_execute($callback = null, $redirect = true, $redirect_page =
                 ]
             );
 
-            // save this in our user metadata store
+            if (!$requestId) {
+                throw new RuntimeException(__('General error', 'bluem'));
+            }
+
             if (is_user_logged_in()) {
+                update_user_meta(get_current_user_id(), 'bluem_idin_validated', false);
                 update_user_meta(
                     get_current_user_id(),
                     'bluem_idin_entrance_code',
@@ -1812,6 +1517,7 @@ function bluem_idin_execute($callback = null, $redirect = true, $redirect_page =
             } else {
                 bluem_db_insert_storage(
                     [
+                        'bluem_idin_validated' => false,
                         'bluem_idin_entrance_code' => $entranceCode,
                         'bluem_idin_transaction_id' => $transactionID,
                         'bluem_idin_transaction_url' => $transactionURL,
@@ -1888,30 +1594,28 @@ function bluem_idin_execute($callback = null, $redirect = true, $redirect_page =
 /**
  * Check if age verification is needed by checkout.
  */
-function bluem_checkout_age_verification_needed(): bool
+function bluem_checkout_age_verification_needed($order = null): bool
 {
-    $verification_needed = false;
-
-    // Get the products in the cart
-    $products = WC()->cart->get_cart();
-
-    // Loop through the products
-    foreach ($products as $cart_item_key => $cart_item) {
-        $product_id = $cart_item['product_id'];
-        $product = wc_get_product($product_id);
-
-        // Retrieve custom attribute value
-        $age_verification = $product->get_meta('pa_age_verification');
-
-        // Check if age verification is enabled by user
-        if (!empty($age_verification) && $age_verification === 'enable') {
-            $verification_needed = true;
+    $items = $order ? $order->get_items() : WC()->cart->get_cart();
+    foreach ($items as $item) {
+        $product = wc_get_product($order ? $item->get_product_id() : $item['product_id']);
+        if (!$product || $product->get_meta('pa_age_verification') === 'enable') {
+            return true;
         }
     }
-    return $verification_needed;
+    return false;
 }
 
 // CHECKOUT review message
+// The checkout already contains a form. Submit a separate form outside it.
+add_action('wp_enqueue_scripts', 'bluem_idin_checkout_script');
+function bluem_idin_checkout_script(): void
+{
+    if (function_exists('is_checkout') && is_checkout() && bluem_idin_get_verification_scenario() > 0) {
+        wp_enqueue_script('bluem-identity', plugins_url('js/bluem-identity.js', __FILE__), [], false, true);
+    }
+}
+
 add_action('woocommerce_review_order_before_payment', 'bluem_checkout_idin_notice');
 function bluem_checkout_idin_notice(): void
 {
@@ -1938,7 +1642,8 @@ function bluem_checkout_idin_notice(): void
         return;
     }
 
-    $validation_needed = bluem_idin_validation_needed();
+    $scenario = bluem_idin_get_verification_scenario();
+    $validation_needed = $scenario > 0 && bluem_idin_validation_needed();
 
     $options = get_option('bluem_woocommerce_options');
 
@@ -2083,10 +1788,47 @@ add_action('woocommerce_after_checkout_validation', 'bluem_validate_idin_at_chec
  */
 function bluem_validate_idin_at_checkout($fields, $errors): void
 {
-    bluem_checkout_check_idin_validated();
-    // $errors->add( 'validation', 'Your first or last name contains a number. Really?' );
+    if (bluem_idin_checkout_blocked()) {
+        $errors->add('bluem_identity', __('Complete the identity check before placing your order.', 'bluem'));
+    }
 }
 
+function bluem_idin_checkout_blocked($order = null): bool
+{
+    return bluem_idin_get_verification_scenario() > 0 && bluem_idin_validation_needed($order)
+        && (!bluem_idin_user_validated() || !bluem_checkout_check_idin_validated_filter());
+}
+
+add_filter('render_block_woocommerce/checkout', 'bluem_idin_checkout_block');
+function bluem_idin_checkout_block(string $content): string
+{
+    if (is_admin() || !function_exists('WC') || !WC()->cart || !bluem_idin_checkout_blocked()) {
+        return $content;
+    }
+
+    return bluem_idin_generate_notice(
+        esc_html__('Complete the identity check before placing your order.', 'bluem'),
+        true,
+        false,
+        false
+    ) . $content;
+}
+
+add_action('woocommerce_before_pay_action', 'bluem_idin_validate_order_payment');
+function bluem_idin_validate_order_payment($order): void
+{
+    if (bluem_idin_checkout_blocked($order)) {
+        throw new Exception(__('Complete the identity check before placing your order.', 'bluem'));
+    }
+}
+
+add_action('woocommerce_store_api_checkout_order_processed', 'bluem_idin_validate_store_api');
+function bluem_idin_validate_store_api($order): void
+{
+    if (bluem_idin_checkout_blocked($order)) {
+        throw new RouteException('bluem_identity', __('Complete the identity check before placing your order.', 'bluem'), 400);
+    }
+}
 
 /**
  * Show notice!
@@ -2120,7 +1862,8 @@ function bluem_checkout_check_idin_validated(): bool
         return true;
     }
 
-    $validation_needed = bluem_idin_validation_needed();
+    $scenario = bluem_idin_get_verification_scenario();
+    $validation_needed = $scenario > 0 && bluem_idin_validation_needed();
 
     $options = get_option('bluem_woocommerce_options');
 
@@ -2248,26 +1991,9 @@ function bluem_checkout_check_idin_validated(): bool
     return true;
 }
 
-// @todo: simplify and merge above two functions bluem_checkout_check_idin_validated and bluem_checkout_idin_notice
-
-add_filter(
-    'bluem_checkout_check_idin_validated_filter',
-    'bluem_checkout_check_idin_validated_filter_function',
-    10,
-    1
-);
 function bluem_checkout_check_idin_validated_filter(): bool
 {
-    // override this function if you want to add a filter to block the checkout procedure based on the iDIN validation procedure being completed.
-    // if you return true, the checkout is enabled. If you return false, the checkout is blocked and a notice is shown.
-
-    /*
-    for example:
-    if (!bluem_idin_user_validated_extra_function()) {
-    return false;
-    }
-    */
-    return true;
+    return (bool) apply_filters('bluem_checkout_check_idin_validated_filter', true);
 }
 
 function bluem_idin_get_age_based_on_date($birthday_string): int
@@ -2560,7 +2286,7 @@ function bluem_idin_generate_notice(string $message = '', bool $button = false, 
         %2$s: button text */
                 __('<a href="%1$s" target="_self" class="button bluem-identify-button" style="display:inline-block">%2$s</a>', 'bluem'),
                 esc_url(bluem_woocommerce_route_url('bluem-woocommerce/idin_execute', ['redirect_to_checkout' => 'true'])),
-                $identify_button_inner
+                wp_kses_post($identify_button_inner)
             );
         $html .= '</div>';
     }
@@ -2618,45 +2344,26 @@ function bluem_link_idin_request_to_sesh($user_id): void
 {
     $storage = bluem_db_get_storage();
 
-    if (!isset($storage['bluem_idin_transaction_id'])) {
+    if (is_user_logged_in() || !isset($storage['bluem_idin_transaction_id'])) {
         return;
     }
 
-    $tid = $storage['bluem_idin_transaction_id'];
-
-    $req = bluem_db_get_request_by_transaction_id($tid);
-
-    // only if the current response from the Bluem session storage
-    // IS NOT YET linked to any user, i.e. user_id == 0
-    if ($req->user_id == '0') {
-        bluem_db_update_request(
-            $req->id,
-            ['user_id' => $user_id]
-        );
-        bluem_db_request_log($req->id, esc_html__('Identity linked to user by logging in', 'bluem'));
-
-        $pl = json_decode($req->payload);
-
-        // also update some user data if applicable
-        if (isset($pl->report->AgeCheckResponse)) {
-            update_user_meta(
-                $user_id,
-                'bluem_idin_report_agecheckresponse',
-                $pl->report->AgeCheckResponse
-            );
-        }
-        if (isset($pl->report->CustomerIDResponse)) {
-            update_user_meta(
-                $user_id,
-                'bluem_idin_report_customeridresponse',
-                $pl->report->CustomerIDResponse
-            );
-        }
-
-        update_user_meta(
-            $user_id,
-            'bluem_idin_validated',
-            ($req->status === 'Success' ? '1' : '0')
-        );
+    $req = bluem_db_get_request_by_transaction_id_and_entrance_code(
+        $storage['bluem_idin_transaction_id'],
+        $storage['bluem_idin_entrance_code'] ?? ''
+    );
+    if (!$req || $req->type !== 'identity' || (int) $req->user_id !== 0
+        || $req->status !== 'Success' || ($storage['bluem_idin_validated'] ?? false) !== true
+    ) {
+        return;
     }
+
+    bluem_db_update_request($req->id, ['user_id' => $user_id]);
+    bluem_db_request_log($req->id, esc_html__('Identity linked to user by logging in', 'bluem'));
+    foreach ($storage as $key => $value) {
+        if (str_starts_with($key, 'bluem_idin_')) {
+            update_user_meta($user_id, $key, wp_slash($value));
+        }
+    }
+    bluem_db_insert_storage(['bluem_idin_validated' => false]);
 }
