@@ -137,7 +137,7 @@ function bluem_add_customer_name_to_payment(
 
 ## How to further process the IDIN response
 
-The shortcode `[bluem_identificatieformulier]`, classic checkout and Checkout block use the same Bluem Identity request. No wallet is preselected. Check itsme activation, attributes and portal availability with Bluem. The Netherlands-only IP filter defaults to enabled. See readme.txt for merchant setup and the SDK 2.7.7 threshold limitation.
+The shortcode `[bluem_identificatieformulier]`, classic checkout and Checkout block use the same Bluem Identity request. No wallet is preselected. Check itsme activation, attributes and portal availability with Bluem. The Netherlands-only IP filter defaults to enabled. SDK 2.7.8 sends the configured minimum age for age-only verification. See readme.txt for merchant setup.
 
 The browser return triggers IdentityStatus for the original session or user. A webhook acknowledgement does not authorize checkout. Only a matching Success with usable evidence counts. Scenarios 1, 2 and 3 require a positive age response, a customer identifier, or that identifier plus an eligible birth date respectively. Old flags without scenario metadata require re-verification. Account registration can transfer a verified guest result once.
 

@@ -12,14 +12,17 @@ try {
     foreach (['INGBNL2A', 'BMIDBEBB'] as $provider) {
         foreach ([
             [0, 'Success', true], [1, 'Success', true], [1, 'Underage', false],
+            [1, 'Success', true, 21], [1, 'Underage', false, 21],
             [2, 'Success', true], [3, 'Success', true], [3, 'Underage', false],
             [1, 'Cancelled', false], [1, 'Expired', false], [1, 'Open', false],
             [1, 'Pending', false], [1, 'Failure', false], [1, 'Malformed', false],
             [1, 'Missing', false], [1, 'Mismatch', false],
-        ] as [$scenario, $outcome, $expected]) {
+        ] as $case) {
+            [$scenario, $outcome, $expected] = $case;
+            $minimum = $case[3] ?? 18;
             update_option('bluem_woocommerce_options', array_merge($options, [
                 'idin_scenario_active' => (string) $scenario,
-                'idin_check_age_minimum_age' => '18',
+                'idin_check_age_minimum_age' => (string) $minimum,
                 'idin_enable_ip_country_filtering' => '0',
                 'idin_woocommerce_age_verification' => '0',
             ]));
