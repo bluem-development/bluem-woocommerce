@@ -7,8 +7,31 @@ if (!defined('WP_CLI') || !WP_CLI || getenv('BLUEM_ACCEPTANCE_MOCK_URL') !== 'ht
 $options = get_option('bluem_woocommerce_options');
 $origin = home_url();
 $host = wp_parse_url($origin, PHP_URL_HOST) . ':' . wp_parse_url($origin, PHP_URL_PORT);
+$start = str_replace($origin, 'http://wordpress', bluem_woocommerce_route_url('bluem-woocommerce/idin_execute'));
+$http = ['redirection' => 0, 'timeout' => 15, 'headers' => ['Host' => $host]];
 wp_set_current_user(0);
+$account = wp_create_user('identity-' . bin2hex(random_bytes(6)), wp_generate_password(32));
+if (is_wp_error($account)) {
+    throw new RuntimeException('Unable to prepare identity test account.');
+}
 try {
+    update_user_meta($account, 'bluem_idin_validated', true);
+    $cookie = wp_generate_auth_cookie($account, time() + 300, 'logged_in');
+    $auth = $http + ['cookies' => [LOGGED_IN_COOKIE => $cookie]];
+    $rejected = wp_remote_post($start, $auth);
+    clean_user_cache($account);
+    if (wp_remote_retrieve_response_code($rejected) !== 403 || !get_user_meta($account, 'bluem_idin_validated', true)) {
+        throw new RuntimeException('A missing nonce must preserve existing account verification.');
+    }
+    $_COOKIE[LOGGED_IN_COOKIE] = $cookie;
+    wp_set_current_user($account);
+    $accepted = wp_remote_post($start, $auth + ['body' => ['bluem_idin_nonce' => wp_create_nonce(bluem_idin_nonce_action())]]);
+    clean_user_cache($account);
+    if (wp_remote_retrieve_response_code($accepted) !== 302 || !get_user_meta($account, 'bluem_idin_transaction_id', true)) {
+        throw new RuntimeException('A valid account nonce must initiate a transaction for that account.');
+    }
+    wp_set_current_user(0);
+    unset($_COOKIE[LOGGED_IN_COOKIE]);
     foreach (['INGBNL2A', 'BMIDBEBB'] as $provider) {
         foreach ([
             [0, 'Success', true], [1, 'Success', true], [1, 'Underage', false],
@@ -31,13 +54,25 @@ try {
                 'bluem_storage_secret' => bin2hex(random_bytes(32)),
             ];
             $_COOKIE = $cookies;
-            if (!str_contains(do_shortcode('[bluem_identificatieformulier]'), 'bluem-woocommerce-button-idin')) {
-                throw new RuntimeException('Missing identification form.');
+            $form = do_shortcode('[bluem_identificatieformulier]');
+            if (!preg_match('/name="bluem_idin_nonce" value="([^"]+)"/', $form, $matches)) {
+                throw new RuntimeException('Missing identity form nonce.');
             }
-            $result = bluem_idin_execute(null, false, false);
+            $post = $http + ['cookies' => $cookies];
+            if ($scenario === 0) {
+                $other = $post;
+                $other['cookies']['bluem_storage_secret'] = bin2hex(random_bytes(32));
+                foreach ([[$post, ''], [$post, 'invalid'], [$other, $matches[1]]] as [$args, $nonce]) {
+                    $rejected = wp_remote_post($start, $args + ['body' => ['bluem_idin_nonce' => $nonce]]);
+                    if (wp_remote_retrieve_response_code($rejected) !== 403) {
+                        throw new RuntimeException('Invalid or unrelated nonce was not rejected.');
+                    }
+                }
+            }
+            $result = wp_remote_post($start, $post + ['body' => ['bluem_idin_nonce' => $matches[1]]]);
             $storage = bluem_db_get_storage();
             $id = $storage['bluem_idin_transaction_id'] ?? '';
-            if (empty($result['result']) || !$id || !str_contains($result['url'], $id)) {
+            if (wp_remote_retrieve_response_code($result) !== 302 || !$id || !str_contains(wp_remote_retrieve_header($result, 'location'), $id)) {
                 throw new RuntimeException('Identity request creation failed.');
             }
             $portal = wp_remote_post('http://mock-bluem:8080/identity.php?id=' . $id, [
@@ -77,6 +112,9 @@ try {
         }
     }
 } finally {
+    wp_set_current_user(0);
+    require_once ABSPATH . 'wp-admin/includes/user.php';
+    wp_delete_user($account);
     update_option('bluem_woocommerce_options', $options);
 }
 WP_CLI::success('Identity callbacks and checkout decisions passed for iDIN and simulated itsme.');

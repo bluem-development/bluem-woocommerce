@@ -8,6 +8,11 @@ document.addEventListener('click', function (event) {
     const form = document.createElement('form');
     form.method = 'post';
     form.action = link.href;
+    const nonce = document.createElement('input');
+    nonce.type = 'hidden';
+    nonce.name = 'bluem_idin_nonce';
+    nonce.value = window.bluemIdentity.nonce;
+    form.appendChild(nonce);
     document.body.appendChild(form);
     form.submit();
 });

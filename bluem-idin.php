@@ -869,9 +869,21 @@ function bluem_idin_form(): string
     }
     $html .= esc_html__('You have not completed the identification procedure yet.', 'bluem') . '<br>';
     $html .= '<form action="' . esc_url(bluem_woocommerce_route_url('bluem-woocommerce/idin_execute')) . '" method="post">';
+    $html .= wp_nonce_field(bluem_idin_nonce_action(), 'bluem_idin_nonce', false, false);
     $html .= '<p><input type="submit" name="bluem_idin_submitted" class="bluem-woocommerce-button bluem-woocommerce-button-idin" value="' . esc_attr__('Identify', 'bluem') . '"></p>';
     $html .= '</form>';
     return $html;
+}
+
+// WordPress uses user ID zero for all guests. Bind their nonce to the Bluem session.
+function bluem_idin_nonce_action(): string
+{
+    if (is_user_logged_in()) {
+        return 'bluem_idin_execute';
+    }
+
+    $secret = $_COOKIE['bluem_storage_secret'] ?? '';
+    return 'bluem_idin_execute_guest_' . hash('sha256', is_string($secret) ? $secret : '');
 }
 
 /**
@@ -881,6 +893,14 @@ function bluem_idin_form(): string
  */
 function bluem_idin_shortcode_idin_execute(): void
 {
+    $nonce = $_POST['bluem_idin_nonce'] ?? '';
+    $secret = $_COOKIE['bluem_storage_secret'] ?? '';
+    if ((!is_user_logged_in() && (!is_string($secret) || $secret === ''))
+        || !is_string($nonce) || !wp_verify_nonce(wp_unslash($nonce), bluem_idin_nonce_action())
+    ) {
+        wp_die(esc_html__('The link you followed has expired.'), '', ['response' => 403]);
+    }
+
     $goto = false;
     if (!empty($_GET['redirect_to_checkout'])
         && sanitize_text_field(wp_unslash($_GET['redirect_to_checkout'])) === 'true'
@@ -1612,7 +1632,10 @@ add_action('wp_enqueue_scripts', 'bluem_idin_checkout_script');
 function bluem_idin_checkout_script(): void
 {
     if (function_exists('is_checkout') && is_checkout() && bluem_idin_get_verification_scenario() > 0) {
-        wp_enqueue_script('bluem-identity', plugins_url('js/bluem-identity.js', __FILE__), [], false, true);
+        wp_enqueue_script('bluem-identity', plugins_url('js/bluem-identity.js', __FILE__), [], '1', true);
+        wp_localize_script('bluem-identity', 'bluemIdentity', [
+            'nonce' => wp_create_nonce(bluem_idin_nonce_action()),
+        ]);
     }
 }
 
