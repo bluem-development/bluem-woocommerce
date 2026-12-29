@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "18d3975b1a2c78e4e33971cb0f8f6a48",
+    "content-hash": "76e42f6c93712e867673017383ab48ca",
     "packages": [
         {
             "name": "bluem-development/bluem-php",
-            "version": "2.7.6",
+            "version": "2.7.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/bluem-development/bluem-php.git",
-                "reference": "10af23468ebc1c4becc23924fad1f632fd30f9e6"
+                "reference": "cda90aa5f53cad9acafd1ec1764dc24e354a9d1d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/bluem-development/bluem-php/zipball/10af23468ebc1c4becc23924fad1f632fd30f9e6",
-                "reference": "10af23468ebc1c4becc23924fad1f632fd30f9e6",
+                "url": "https://api.github.com/repos/bluem-development/bluem-php/zipball/cda90aa5f53cad9acafd1ec1764dc24e354a9d1d",
+                "reference": "cda90aa5f53cad9acafd1ec1764dc24e354a9d1d",
                 "shasum": ""
             },
             "require": {
@@ -72,10 +72,10 @@
             ],
             "support": {
                 "issues": "https://github.com/bluem-development/bluem-php",
-                "source": "https://github.com/bluem-development/bluem-php/tree/2.7.6"
+                "source": "https://github.com/bluem-development/bluem-php/tree/2.7.7"
             },
-            "time": "2026-12-27T10:36:29+00:00",
-            "published-time": "2026-12-27T10:37:31+00:00"
+            "time": "2026-12-29T00:17:49+00:00",
+            "published-time": "2026-12-29T00:18:10+00:00"
         },
         {
             "name": "guzzlehttp/psr7",
