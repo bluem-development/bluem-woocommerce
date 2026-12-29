@@ -834,6 +834,23 @@ function bluem_idin_get_categories(?int $preset_scenario = null)
 /* ********* RENDERING THE STATIC FORM *********** */
 add_shortcode('bluem_identificatieformulier', 'bluem_idin_form');
 
+// The form nonce and the verification result belong to a single browser session.
+function bluem_idin_disable_page_cache(): void
+{
+    if (!defined('DONOTCACHEPAGE')) {
+        define('DONOTCACHEPAGE', true);
+    }
+    if (!headers_sent()) {
+        nocache_headers();
+    }
+}
+
+add_action('template_redirect', static function (): void {
+    if (is_singular() && has_shortcode((string) get_post_field('post_content', get_queried_object_id()), 'bluem_identificatieformulier')) {
+        bluem_idin_disable_page_cache();
+    }
+}, 1);
+
 /**
  * Shortcode: `[bluem_identificatieformulier]`
  *
@@ -841,6 +858,7 @@ add_shortcode('bluem_identificatieformulier', 'bluem_idin_form');
  */
 function bluem_idin_form(): string
 {
+    bluem_idin_disable_page_cache();
     $bluem_config = bluem_woocommerce_get_config();
 
     if (isset($bluem_config->IDINShortcodeOnlyAfterLogin)

@@ -22,3 +22,21 @@ for (const [pagePath, provider] of [['/checkout/', 'BMIDBEBB'], ['/klassiek/', '
     await expect(page.locator('.bluem-identify-button')).toHaveCount(0);
   });
 }
+
+test('shortcode pages serve private forms with distinct guest nonces', async ({ browser, baseURL }) => {
+  expect(new URL(baseURL!).hostname).toBe('localhost');
+  const nonces: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    const page = await browser.newPage();
+    try {
+      await page.route('**/*', route => new URL(route.request().url()).hostname === 'localhost'
+        ? route.continue() : route.abort());
+      const response = await page.goto(new URL('/identiteit/', baseURL).href);
+      expect(response?.headers()['cache-control']).toContain('no-cache');
+      nonces.push(await page.locator('input[name=bluem_idin_nonce]').inputValue());
+    } finally {
+      await page.close();
+    }
+  }
+  expect(nonces[0]).not.toEqual(nonces[1]);
+});
