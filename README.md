@@ -137,7 +137,11 @@ function bluem_add_customer_name_to_payment(
 
 ## How to further process the IDIN response
 
-By default, idin shortcode responses are simply saved but not validated to a user database.
+The shortcode `[bluem_identificatieformulier]`, classic checkout and Checkout block use the same Bluem Identity request. No wallet is preselected. Check itsme activation, attributes and portal availability with Bluem. The Netherlands-only IP filter defaults to enabled. SDK 2.7.9 limits IP lookups to 1.5 seconds and keeps verification required if the lookup fails. It sends the configured minimum age for age-only verification. See readme.txt for merchant setup.
+
+The browser return triggers IdentityStatus for the original session or user. A webhook acknowledgement does not authorize checkout. Only a matching Success with usable evidence counts. Scenarios 1, 2 and 3 require a positive age response, a customer identifier, or that identifier plus an eligible birth date respectively. Old flags without scenario metadata require re-verification. Account registration can transfer a verified guest result once.
+
+Run `make acceptance_e2e_test` in a disposable checkout. The identity test uses the local mock only. To exercise the simulated portal manually, expose mock-bluem port 8080 on loopback and set its BLUEM_TEST_PORTAL to the matching browser origin. Set BLUEM_ACCEPTANCE_MOCK_URL=http://mock-bluem:8080/ on WordPress and wpcli. Use synthetic test settings, disable IP filtering and open a page with the shortcode. The simulated provider list and attributes do not establish the live contract.
 
 The identification is also stored as-is, so there is no check on whether a name or other piece of information exactly matches. You still have to do that yourself, via a filter or a piece of code that you can work with like this. This is because the validation is expected to be very domain and customer specific.
 

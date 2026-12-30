@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "76e42f6c93712e867673017383ab48ca",
+    "content-hash": "4b38d17771abbcc98b0f1258ceb7afa2",
     "packages": [
         {
             "name": "bluem-development/bluem-php",
-            "version": "2.7.7",
+            "version": "2.7.9",
             "source": {
                 "type": "git",
                 "url": "https://github.com/bluem-development/bluem-php.git",
-                "reference": "cda90aa5f53cad9acafd1ec1764dc24e354a9d1d"
+                "reference": "68d31434799102ed505c9533336a58f592622a49"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/bluem-development/bluem-php/zipball/cda90aa5f53cad9acafd1ec1764dc24e354a9d1d",
-                "reference": "cda90aa5f53cad9acafd1ec1764dc24e354a9d1d",
+                "url": "https://api.github.com/repos/bluem-development/bluem-php/zipball/68d31434799102ed505c9533336a58f592622a49",
+                "reference": "68d31434799102ed505c9533336a58f592622a49",
                 "shasum": ""
             },
             "require": {
@@ -72,10 +72,9 @@
             ],
             "support": {
                 "issues": "https://github.com/bluem-development/bluem-php",
-                "source": "https://github.com/bluem-development/bluem-php/tree/2.7.7"
+                "source": "https://github.com/bluem-development/bluem-php/tree/2.7.9"
             },
-            "time": "2026-12-29T00:17:49+00:00",
-            "published-time": "2026-12-29T00:18:10+00:00"
+            "time": "2026-12-29T10:59:58+00:00"
         },
         {
             "name": "guzzlehttp/psr7",
@@ -194,8 +193,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-15T23:17:28+00:00",
-            "published-time": "2026-12-15T23:18:08+00:00"
+            "time": "2026-12-15T23:17:28+00:00"
         },
         {
             "name": "jean85/pretty-package-versions",
@@ -324,8 +322,7 @@
                 "issues": "https://github.com/paragonie/constant_time_encoding/issues",
                 "source": "https://github.com/paragonie/constant_time_encoding"
             },
-            "time": "2026-11-18T13:55:22+00:00",
-            "published-time": "2026-11-18T13:55:46+00:00"
+            "time": "2026-11-18T13:55:22+00:00"
         },
         {
             "name": "paragonie/random_compat",
@@ -375,8 +372,7 @@
                 "issues": "https://github.com/paragonie/random_compat/issues",
                 "source": "https://github.com/paragonie/random_compat"
             },
-            "time": "2020-10-15T08:29:30+00:00",
-            "published-time": "2020-10-15T08:34:16+00:00"
+            "time": "2020-10-15T08:29:30+00:00"
         },
         {
             "name": "phpseclib/phpseclib",
@@ -487,8 +483,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-21T05:12:34+00:00",
-            "published-time": "2026-12-21T05:20:24+00:00"
+            "time": "2026-12-21T05:12:34+00:00"
         },
         {
             "name": "psr/http-factory",
@@ -735,8 +730,7 @@
                 "issues": "https://github.com/robrichards/xmlseclibs/issues",
                 "source": "https://github.com/robrichards/xmlseclibs/tree/5.0.3"
             },
-            "time": "2026-12-26T15:44:31+00:00",
-            "published-time": "2026-12-26T15:45:42+00:00"
+            "time": "2026-12-26T15:44:31+00:00"
         },
         {
             "name": "sentry/sentry",
@@ -3103,8 +3097,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-17T00:46:39+00:00",
-            "published-time": "2026-12-17T00:47:48+00:00"
+            "time": "2026-12-17T00:46:39+00:00"
         },
         {
             "name": "guzzlehttp/promises",
@@ -6073,8 +6066,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-15T18:49:40+00:00",
-            "published-time": "2026-12-16T08:33:40+00:00"
+            "time": "2026-12-15T18:49:40+00:00"
         },
         {
             "name": "symfony/console",
@@ -6313,8 +6305,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-15T18:49:40+00:00",
-            "published-time": "2026-12-16T08:35:24+00:00"
+            "time": "2026-12-15T18:49:40+00:00"
         },
         {
             "name": "symfony/event-dispatcher",
@@ -7767,5 +7758,5 @@
         "ext-json": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }

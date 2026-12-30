@@ -176,7 +176,7 @@ function bluem_db_request_log($request_id, $description, $log_data = [])
 
 function bluem_db_initialize_session_storage(): array|false
 {
-    if (!empty($_COOKIE['bluem_storage_token']) || !empty($_COOKIE['bluem_storage_secret']) || !isset($_SERVER['SERVER_NAME'])) {
+    if ((!empty($_COOKIE['bluem_storage_token']) && !empty($_COOKIE['bluem_storage_secret'])) || !isset($_SERVER['SERVER_NAME'])) {
         return false;
     }
 
@@ -195,6 +195,9 @@ function bluem_db_initialize_session_storage(): array|false
     $headers_already = headers_sent($file, $line);
 
     if (! $doing_cron && ! $headers_already) {
+        // The first request may already start an identity transaction.
+        $_COOKIE['bluem_storage_token'] = $token;
+        $_COOKIE['bluem_storage_secret'] = $secret;
         setcookie('bluem_storage_token', $token, 0, '/', $path, false, true);
         setcookie('bluem_storage_secret', $secret, 0, '/', $path, false, true);
     }

@@ -17,7 +17,7 @@
     },
     "require": {
         "php": ">=8.4",
-        "bluem-development/bluem-php": "^2.7.7",
+        "bluem-development/bluem-php": "^2.7.9",
         "ext-json": "*",
         "sentry/sentry": "^4.15"
     },

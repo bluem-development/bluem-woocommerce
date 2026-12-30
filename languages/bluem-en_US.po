@@ -2342,3 +2342,19 @@ msgstr ""
 #: gateways/Bluem_Mandates_Payment_Gateway.php
 msgid "Other bank"
 msgstr "Other bank"
+
+#: bluem-idin.php
+msgid "Bluem controls the methods available for this brand. Confirm itsme availability with Bluem. The Netherlands IP filter excludes customers outside the Netherlands."
+msgstr "Bluem controls the methods available for this brand. Confirm itsme availability with Bluem. The Netherlands IP filter excludes customers outside the Netherlands."
+
+#: bluem-idin.php
+msgid "Please log in to verify your identity."
+msgstr "Please log in to verify your identity."
+
+#: bluem-idin.php
+msgid "Complete the identity check before placing your order."
+msgstr "Complete the identity check before placing your order."
+
+#: bluem-idin.php
+msgid "Classic checkout and the Checkout block include an identity prompt. For custom forms, use the shortcode above."
+msgstr "Classic checkout and the Checkout block include an identity prompt. For custom forms, use the shortcode above."

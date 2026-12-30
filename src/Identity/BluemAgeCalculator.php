@@ -2,20 +2,25 @@
 
 namespace Bluem\Wordpress\Identity;
 
-/**
- * Calculates an age from a Bluem iDIN birthdate value.
- *
- * The plugin historically calculated age using elapsed 365-day periods. Keep
- * that behavior here while moving the calculation out of the WordPress hook
- * layer; calendar-accurate age can be considered as a separate behavior change.
- */
+use DateTimeImmutable;
+use DateTimeZone;
+
 final class BluemAgeCalculator
 {
     public function calculate($birthday, ?int $nowTimestamp = null): int
     {
-        $birthdateTimestamp = strtotime($birthday);
-        $nowTimestamp ??= time();
+        $utc = new DateTimeZone('UTC');
+        $value = (string) $birthday;
+        if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $value)) {
+            return -1;
+        }
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $utc);
+        $today = new DateTimeImmutable('@' . ($nowTimestamp ?? time()));
 
-        return (int) floor(($nowTimestamp - $birthdateTimestamp) / 60 / 60 / 24 / 365);
+        if (!$date || $date->format('Y-m-d') !== $value || $date > $today || $date->format('Y') === '0000') {
+            return -1;
+        }
+
+        return $date->diff($today)->y;
     }
 }
